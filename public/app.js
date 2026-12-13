@@ -146,21 +146,25 @@ document.getElementById('voiceTest').onclick=async()=>{if(busy)return; previewMo
 document.getElementById('mute').onclick=()=>{soundEnabled=!soundEnabled;document.getElementById('mute').textContent=soundEnabled?'소리 끄기':'소리 켜기';if(!soundEnabled){stopVoice();voiceStatus.textContent='소리 꺼짐';}else{unlockVoice();voiceStatus.textContent='소리 켜짐';}};
 document.addEventListener('pointerdown',unlockVoice);document.addEventListener('keydown',unlockVoice);
 function voiceChunks(text){const chunks=[];let rest=text.trim();while(rest.length>350){let cut=Math.max(rest.lastIndexOf('. ',349),rest.lastIndexOf('! ',349),rest.lastIndexOf('? ',349),rest.lastIndexOf('\n',349));if(cut<80)cut=rest.lastIndexOf(' ',349);if(cut<1)cut=349;chunks.push(rest.slice(0,cut+1).trim());rest=rest.slice(cut+1).trim();}if(rest)chunks.push(rest);return chunks;}
-let sharedPlayback=null;
-function stopSharedVoice(){if(sharedPlayback)sharedPlayback.finish();}
+let sharedPlayback=null,replayURL=null,replayEpoch=0;
+const replayRow=document.getElementById('textVoiceReplay'),replayClip=document.getElementById('textVoiceClip');
+function clearReplay(){replayEpoch++;replayClip.pause();replayClip.removeAttribute('src');replayClip.load();replayRow.hidden=true;if(replayURL){URL.revokeObjectURL(replayURL);replayURL=null;}}
+window.addEventListener('pagehide',()=>{stopSharedVoice();clearReplay();});
+function stopSharedVoice(){if(sharedPlayback)sharedPlayback.finish();if(!replayClip.paused)replayClip.pause();}
 async function sharedVoice(text){
  if(!soundEnabled||!unlocked)return;
  if(!audioContext||!window.RTCPeerConnection)throw Error('Chrome 또는 Edge에서 소리를 켜 주세요.');
  const speech=String(text).replace(/https?:\/\/[^\s]+/gi,'').replace(/[*#`]/g,'').trim().slice(0,4000);
  if(!speech)return;
- stopSharedVoice();
- const selected=cloudVoice.value;
+ stopSharedVoice();clearReplay();
+ const selected=cloudVoice.value,epoch=replayEpoch;
  return new Promise((resolve,reject)=>{
   const p={abort:new AbortController(),pc:new RTCPeerConnection(),node:null,timer:0,tail:0,started:false,finished:false};
   sharedPlayback=p;
   p.finish=(error)=>{
-   if(p.finished)return;p.finished=true;clearTimeout(p.timer);clearTimeout(p.tail);p.abort.abort();
-   try{p.node?.disconnect();p.dc?.close();p.pc.close();}catch{}
+   if(p.finished)return;p.finished=true;clearTimeout(p.timer);clearTimeout(p.tail);clearInterval(p.levelTimer);p.abort.abort();
+   try{if(p.rec?.state==='recording')p.rec.stop();}catch{}
+   try{p.audio?.pause();if(p.audio)p.audio.srcObject=null;p.node?.disconnect();p.meter?.disconnect();p.silent?.disconnect();p.dc?.close();p.pc.close();}catch{}
    if(sharedPlayback===p){sharedPlayback=null;analyser=null;finishVoice();}
    error?reject(error):resolve();
   };
@@ -170,12 +174,27 @@ async function sharedVoice(text){
   p.pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(p.pc.connectionState)&&!p.finished)p.finish(Error('음성 연결이 끊겼습니다.'));};
   p.pc.ontrack=ev=>{
    if(p.finished)return;
+   const media=ev.streams[0]||new MediaStream([ev.track]);
+   p.audio=new Audio();p.audio.autoplay=true;p.audio.srcObject=media;
+   p.audio.play().catch(error=>{p.playError=error.name;setStatus('자동 재생이 차단됐습니다. 다시 듣기를 눌러 주세요.');});
    try{
-    p.node=audioContext.createMediaStreamSource(ev.streams[0]||new MediaStream([ev.track]));
-    const meter=audioContext.createAnalyser();meter.fftSize=1024;
-    p.node.connect(meter);meter.connect(audioContext.destination);
-    p.meter=meter;analyser=meter;samples=new Float32Array(meter.fftSize);
-   }catch(error){p.finish(error);}
+     p.node=audioContext.createMediaStreamSource(media);
+     const meter=audioContext.createAnalyser();meter.fftSize=1024;
+     const silent=audioContext.createGain();silent.gain.value=0;
+     p.node.connect(meter);meter.connect(silent);silent.connect(audioContext.destination);
+     p.silent=silent;p.meter=meter;analyser=meter;samples=new Float32Array(meter.fftSize);
+     const buf=new Float32Array(meter.fftSize);p.levelTimer=setInterval(()=>{meter.getFloatTimeDomainData(buf);if(buf.some(x=>Math.abs(x)>0.008))p.heard=true;},55);
+   }catch{}
+   try{
+    const rec=new MediaRecorder(media),parts=[];p.rec=rec;
+    rec.ondataavailable=({data})=>{if(data.size)parts.push(data);};
+    rec.onstop=()=>{
+     if(!p.keepReplay||!parts.length||replayURL||epoch!==replayEpoch)return;
+     replayURL=URL.createObjectURL(new Blob(parts,{type:rec.mimeType||parts[0].type||'audio/webm'}));
+     replayClip.src=replayURL;replayRow.hidden=false;
+    };
+    rec.start();
+   }catch{}
   };
   p.pc.addTransceiver('audio',{direction:'recvonly'});
   p.dc=p.pc.createDataChannel('oai-events');
@@ -189,7 +208,16 @@ async function sharedVoice(text){
     if(!d.response?.output?.some(item=>item.content?.some(k=>['audio','output_audio'].includes(k.type))))p.finish(Error('재생할 음성이 반환되지 않았습니다.'));
    }
    if(d.type==='output_audio_buffer.stopped'&&p.started){
-    p.tail=setTimeout(()=>{setStatus('글자 답변 음성 재생 완료 · '+selected.toUpperCase());p.finish();},650);
+    p.tail=setTimeout(async()=>{
+     p.keepReplay=true;
+     let networkAudio=false;
+     try{for(const v of (await p.pc.getStats()).values())if(v.type==='inbound-rtp'&&(v.kind==='audio'||v.mediaType==='audio')&&v.totalAudioEnergy>0)networkAudio=true;}catch{}
+     if(!p.playError&&(p.heard||networkAudio)&&p.audio?.currentTime>0&&!p.audio.paused){
+      setStatus('글자 답변 스피커 재생 완료 · '+selected.toUpperCase());
+     }else if(p.playError){setStatus('자동 재생이 차단됐습니다. 다시 듣기를 눌러 주세요.');}
+     else{setStatus('스피커 출력을 확인하지 못했습니다. 다시 듣기를 눌러 주세요.');}
+     p.finish();
+    },950);
    }
   };
   p.dc.onopen=()=>{
