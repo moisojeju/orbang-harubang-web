@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>오르방 봇 V2.5.3 UI</title>
+<style>
+  :root { --bg:#f4efe6; --stone:#6f6a62; --stone-d:#4d4943; --ink:#2b2824;
+          --accent:#e0713a; --bubble:#fff; --me:#2f6f5e; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { height:100%; background:var(--bg); color:var(--ink);
+    font-family:"Noto Sans KR","Apple SD Gothic Neo",sans-serif; overflow:hidden;
+    user-select:none; -webkit-user-select:none; }
+  .app { display:grid; grid-template-columns: 42% 58%; height:100vh; }
+
+  /* 왼쪽: 오르방 얼굴 */
+  .face-side { display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:2vh; background:radial-gradient(circle at 50% 40%, #fffaf0, var(--bg) 70%); }
+  .face { height:62vh; display:flex; justify-content:center; } .face svg { height:100%; }
+  .name { font-size:4.2vh; font-weight:800; letter-spacing:.05em; }
+  .store { font-size:2.4vh; color:#7a7268; }
+  .status { font-size:2.2vh; color:var(--accent); height:3vh; }
+
+  .face svg { overflow:visible; }
+  .pupil { transform-box:fill-box; transform-origin:center; animation:wobble 4s ease-in-out infinite; }
+  .p2 { animation-delay:-1.3s; }
+  @keyframes wobble { 0%,100%{transform:translate(0,0)} 30%{transform:translate(-1.5px,1px)}
+    60%{transform:translate(1.5px,-.5px)} }
+  .thinking .pupil { animation:none; transform:translate(3px,-8px); transition:transform .3s; }
+  .talking .pupil { animation:jiggle .18s infinite alternate; }
+  @keyframes jiggle { from{transform:translate(-2px,1px)} to{transform:translate(2px,-1px)} }
+  .arm { transform-box:fill-box; transform-origin:50% 100%; animation:wave 3s ease-in-out infinite; }
+  @keyframes wave { 0%,80%,100%{transform:rotate(0)} 88%{transform:rotate(-10deg)} }
+  .hat { transform-box:fill-box; transform-origin:50% 100%; }
+  .talking .hat { animation:bob .44s infinite alternate; }
+  @keyframes bob { to{transform:translateY(-2px) rotate(-2deg)} }
+
+  /* 오른쪽: 대화 */
+  .chat-side { display:flex; flex-direction:column; padding:3vh 3vw 3vh 1vw; gap:2vh; min-height:0; }
+  .log { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:1.6vh;
+    padding:1vh .5vw; scroll-behavior:smooth; }
+  .msg { max-width:85%; padding:1.8vh 1.6vw; border-radius:2.4vh; font-size:2.8vh; line-height:1.5;
+    white-space:pre-wrap; box-shadow:0 2px 6px rgba(0,0,0,.06); animation:pop .25s ease-out; }
+  @keyframes pop { from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none} }
+  .bot { background:var(--bubble); align-self:flex-start; border-bottom-left-radius:.6vh; }
+  .me  { background:var(--me); color:#fff; align-self:flex-end; border-bottom-right-radius:.6vh; }
+  .dots span { display:inline-block; width:1vh; height:1vh; margin:0 .3vh; border-radius:50%;
+    background:#aaa; animation:dot 1s infinite; }
+  .dots span:nth-child(2){animation-delay:.15s} .dots span:nth-child(3){animation-delay:.3s}
+  @keyframes dot { 0%,100%{opacity:.3} 50%{opacity:1} }
+
+  .quick { display:grid; grid-template-columns:repeat(2,1fr); gap:1.4vh; }
+  .quick button { font:inherit; font-size:2.7vh; font-weight:700; padding:2.4vh 1vw; border:none;
+    border-radius:2vh; background:#fff; color:var(--ink); box-shadow:0 3px 0 #d8cfc2; cursor:pointer; }
+  .quick button:active { transform:translateY(3px); box-shadow:none; }
+  .quick button .ic { margin-right:.6vw; }
+  .input { display:flex; gap:1vw; }
+  .input input { flex:1; font:inherit; font-size:2.7vh; padding:2vh 1.4vw; border-radius:2vh;
+    border:2px solid #ddd3c5; background:#fff; outline:none; user-select:text; }
+  .input input:focus { border-color:var(--accent); }
+  .input button { font:inherit; font-size:2.7vh; font-weight:700; padding:0 2.4vw; border:none;
+    border-radius:2vh; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; }
+
+@media(max-width:700px) and (orientation:portrait){.app{grid-template-columns:1fr;grid-template-rows:42% 58%}.face-side{gap:.4vh}.face{height:30vh}.name{font-size:2.7vh}.store,.status{font-size:1.6vh}.chat-side{padding:1vh 3vw 2vh}.msg{font-size:2.1vh}.quick button{font-size:2vh;padding:1.5vh}.input input,.input button{font-size:2vh;min-width:0}}
+
+/* Voice-first kiosk layout */
+:root{--bg:#f5f2eb;--ink:#252d29;--accent:#d86a32;--me:#245b49}
+body{font-family:"Noto Sans KR","Malgun Gothic",sans-serif} .app{grid-template-columns:35% 65%;height:100dvh;min-height:0}
+.face-side{position:relative;gap:8px;padding:20px 14px;background:radial-gradient(ellipse at 50% 42%,#fffaf0,#e8e4d9 85%);border-right:1px solid #ded9cc;min-height:0}.face{height:clamp(130px,55vh,530px);max-width:100%;min-height:0}.face svg{max-width:100%}.name{font-size:clamp(25px,4vh,44px);letter-spacing:-.045em}.store{font-size:clamp(14px,2.2vh,22px);color:#42594d}.brand-caption{font-size:12px;color:#666e66}.status{font-size:14px;height:20px}.settings{position:absolute;bottom:12px;left:14px;right:14px;z-index:5;font-size:13px;color:#4d5c52}.settings summary,.text-option summary{cursor:pointer;padding:10px;list-style:none;text-align:center}.settings-panel{background:#fff;border:1px solid #d9ddd3;box-shadow:0 6px 24px #0002;padding:12px;border-radius:15px;position:absolute;bottom:40px;left:0;right:0;max-height:65vh;overflow:auto}.settings-panel>div{margin:8px 0}.settings-panel button{font:inherit;background:#e9eee8;cursor:pointer}.chat-side{padding:clamp(12px,2.2vh,24px) clamp(16px,3vw,44px);gap:clamp(7px,1.3vh,15px);overflow:auto}.topline{display:flex;align-items:center;justify-content:space-between;flex:none;font-size:12px;letter-spacing:.12em;color:#476151;font-weight:800}.topline b{color:#9a9385;font-weight:500}.topline button{border:1px solid #d5dacf;border-radius:20px;background:transparent;color:#42594d;padding:8px 14px;cursor:pointer;font:inherit;letter-spacing:0}.log{flex:1;min-height:75px;padding:4px 0;gap:8px}.msg{font-size:clamp(14px,2.3vh,23px);padding:10px 15px;max-width:94%;line-height:1.55}.voice-primary{flex:none;display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px 14px;padding:clamp(12px,2vh,24px);border-radius:24px;background:#245b49;color:#fff;box-shadow:0 6px 0 #194435}.eyebrow{font-size:12px;font-weight:800;letter-spacing:.045em}.voice-copy .eyebrow{color:#b8dbca}.voice-copy h1{font-size:clamp(22px,3.6vh,38px);letter-spacing:-.055em;margin:5px 0 8px;line-height:1.22}.voice-copy p{font-size:clamp(13px,1.9vh,18px);color:#e0eee6;line-height:1.5;overflow-wrap:anywhere}.voice-primary #mic{width:clamp(90px,16vh,155px);height:clamp(90px,16vh,155px);border-radius:50%;border:5px solid #ffffff42;background:#f8f1df;color:#245b49;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font:inherit;font-size:clamp(15px,2.5vh,24px);font-weight:850;cursor:pointer;box-shadow:0 0 0 6px #ffffff12}.voice-primary #mic svg{width:40%;height:40%}.voice-primary[data-phase=recording] #mic{background:#e36d49;color:white;animation:pulse 1.4s infinite}.voice-primary[data-phase=recording] #mic svg{display:none}.voice-primary[data-phase=recording] #mic:before{content:"";width:26%;height:26%;background:white;border-radius:5px}@keyframes pulse{50%{box-shadow:0 0 0 12px #ffffff30}}.voice-help{grid-column:1/-1;color:#c1dfd0;font-size:12px;text-align:center}.quick-heading{display:flex;justify-content:space-between;align-items:center;gap:6px;flex:none;color:#52675a;font-size:12px;margin-top:5px}.quick{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;flex:none}.quick button{display:flex;align-items:center;justify-content:flex-start;gap:8px;text-align:left;min-height:clamp(48px,8vh,74px);padding:10px 12px;border:1px solid #e1ded4;border-radius:14px;box-shadow:0 2px 0 #dedbd1;font-size:clamp(13px,2vh,19px);line-height:1.2}.quick button .ic{font-size:clamp(19px,3vh,28px);margin:0}.text-option{flex:none;color:#59685e;font-size:13px}.text-option summary{padding:6px}.input input{min-width:0;font-size:16px;padding:10px}.input button{font-size:15px;padding:0 15px}button:focus-visible,summary:focus-visible{outline:3px solid #f0a64c;outline-offset:3px}
+@media(orientation:portrait){.app{grid-template-columns:1fr;grid-template-rows:34% 66%}.face-side{padding:6px 10px;gap:3px;border-right:none}.face{height:calc(100% - 70px)}.name{font-size:24px}.store,.brand-caption{font-size:12px}.status{height:15px;font-size:12px}.settings{left:auto;right:8px;bottom:8px}.settings-panel{width:min(90vw,350px);left:auto;right:0;bottom:auto;top:35px}.chat-side{padding:10px 12px;gap:8px}.quick button{min-height:48px;padding:7px;font-size:13px}.quick button .ic{font-size:20px}.voice-copy h1{font-size:23px}.voice-primary #mic{width:88px;height:88px}.voice-primary{padding:12px}.msg{font-size:15px}.log{min-height:55px}.brand-caption{display:none}}
+@media(max-width:420px){.quick{grid-template-columns:repeat(2,minmax(0,1fr))}.quick-heading>span:last-child{display:none}.app{grid-template-rows:29% 71%}}
+@media(prefers-reduced-motion:reduce){.voice-primary[data-phase=recording] #mic{animation:none}}
+.face.rt-happy .hat{animation:happyNod .85s ease-in-out infinite alternate}.face.rt-happy .pupil{animation:none;transform:translateY(-1px)}.face.rt-calm .hat{animation:none}.face.rt-calm .pupil{animation:none;transform:translateY(2px)}@keyframes happyNod{to{transform:translateY(-3px) rotate(-3deg)}}@media(prefers-reduced-motion:reduce){.face.rt-happy .hat{animation:none}}
+
+/* V2.5.2: 자막 가독성 및 긴 답변 스크롤 */
+.log{min-height:110px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scroll-behavior:auto}
+.msg{font-size:clamp(20px,3.5vh,36px);line-height:1.55;max-width:96%;overflow-wrap:anywhere;flex-shrink:0;word-break:keep-all}
+@media(orientation:portrait){.msg{font-size:clamp(20px,3vh,30px)}.log{min-height:100px}}
+
+/* V2.5.3: 캐릭터 중심 키오스크 UI. 음성·AI 로직 변경 없음. */
+.app{grid-template-columns:minmax(0,60fr) minmax(0,40fr);grid-template-rows:minmax(0,1fr);height:100dvh;}
+.face-side{min-width:0;min-height:0;padding:12px 20px 14px;gap:4px;overflow:visible;justify-content:center;
+ background:radial-gradient(ellipse at 50% 42%,#fffaf0 0%,#f5f0e5 46%,#e4dfd3 100%);}
+.face{flex:1 1 0;min-height:0;min-width:0;width:100%;height:auto;max-height:82dvh;align-items:center;}
+.face svg{display:block;height:100%;width:auto;max-width:100%;max-height:100%;}
+.face-side>.name,.face-side>.store,.face-side>.status,.face-side>.brand-caption{flex:0 0 auto;text-align:center;}
+.name{font-size:clamp(25px,4.5vh,48px);line-height:1.1;}
+.store{font-size:clamp(13px,2.2vh,22px);line-height:1.2;}
+.status{height:auto;min-height:20px;line-height:1.3;max-width:90%;}
+.brand-caption{font-size:12px;line-height:1.2;}
+.settings{top:10px;bottom:auto;left:12px;right:auto;max-width:calc(100% - 24px);}
+.settings summary{background:#fff9;border:1px solid #d9d5c8;border-radius:20px;text-align:left;padding:7px 12px;}
+.settings-panel{top:42px;bottom:auto;left:0;right:auto;width:min(370px,calc(100vw - 30px));max-height:75dvh;}
+.chat-side{min-width:0;min-height:0;gap:clamp(6px,1.2vh,14px);padding:clamp(10px,2.2vh,28px) clamp(10px,1.6vw,28px);overflow-y:auto;overflow-x:hidden;justify-content:safe center;}
+.topline{gap:6px;flex-wrap:wrap;font-size:11px;}
+.topline button{padding:7px 10px;min-height:36px;}
+.voice-primary{gap:6px 12px;padding:clamp(10px,1.8vh,22px);border-radius:22px;}
+.voice-copy{min-width:0;}
+.voice-copy h1{font-size:clamp(20px,3.2vh,36px);margin:4px 0;}
+.voice-copy p{font-size:clamp(13px,1.8vh,19px);}
+.voice-primary #mic{width:clamp(80px,15vh,150px);height:clamp(80px,15vh,150px);font-size:clamp(14px,2.2vh,24px);border-width:4px;}
+#endSession{grid-column:1/-1;justify-self:stretch;padding:8px!important;min-height:40px;}
+.voice-modes{grid-column:1/-1;display:flex;gap:5px 8px;flex-wrap:wrap;align-items:center;justify-content:center;font-size:12px;}
+.voice-modes label{display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:center;max-width:100%;}
+.voice-modes select{font:inherit;min-height:30px;max-width:100%;padding:4px 6px;border-radius:6px;}
+.voice-modes [hidden],#endSession[hidden]{display:none!important;}
+#rtInfo{line-height:1.35;overflow-wrap:anywhere;}
+.voice-help{font-size:11px;line-height:1.3;}
+.quick-heading{margin-top:2px;}
+.quick{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+.quick button{min-width:0;min-height:clamp(52px,8vh,76px);padding:7px 6px;justify-content:center;text-align:center;flex-direction:column;gap:3px;font-size:clamp(12px,1.8vh,19px);word-break:keep-all;overflow-wrap:anywhere;}
+.quick button .ic{font-size:clamp(18px,2.8vh,29px);line-height:1;}
+.caption-heading{flex:none;margin-top:3px;font-size:12px;font-weight:800;letter-spacing:.02em;color:#52675a;display:flex;align-items:center;justify-content:space-between;gap:5px;}
+.caption-heading span:last-child{font-size:11px;font-weight:400;color:#777c74;}
+.log{flex:1 0 88px;min-height:88px;max-height:clamp(105px,27dvh,310px);padding:8px;gap:7px;background:#ffffff65;border:1px solid #e1ded4;border-radius:16px;overscroll-behavior:contain;}
+.msg{font-size:clamp(18px,2.65vh,30px);line-height:1.48;padding:9px 12px;max-width:98%;}
+.text-option summary{padding:5px;min-height:32px;}
+@media(min-width:1200px) and (orientation:landscape){.quick button{flex-direction:row;text-align:left;gap:8px;padding:10px;}}
+@media(max-height:560px) and (orientation:landscape){
+ .app{grid-template-columns:minmax(0,56fr) minmax(0,44fr);}
+ .face-side{padding:8px 10px;gap:2px;}.brand-caption{display:none;}.name{font-size:26px;}.store{font-size:13px;}.status{min-height:16px;font-size:12px;}
+ .settings{top:6px;left:7px;}.settings summary{font-size:11px;padding:5px 8px;}
+ .chat-side{padding:7px 9px;gap:5px;justify-content:flex-start;}.topline button{min-height:30px;padding:4px 8px;}.voice-primary{padding:8px;gap:4px 8px;border-radius:16px;}.voice-copy h1{font-size:20px;}.voice-copy p{font-size:12px;}.voice-primary #mic{width:76px;height:76px;}.voice-help{font-size:10px;}.voice-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;font-size:11px;}.voice-modes label{display:flex;flex-direction:column;gap:2px;}.voice-modes label:only-of-type,.voice-modes:has(#cloudVoiceRow[hidden]) label:first-child{grid-column:1/-1;flex-direction:row;}.voice-modes select{min-height:26px;width:100%;max-width:100%;padding:2px;}.voice-modes:has(#cloudVoiceRow[hidden]) label:first-child select{width:auto;}.quick button{min-height:44px;padding:4px;font-size:12px;}.quick button .ic{font-size:17px;}.quick-heading,.caption-heading{margin-top:1px;}.log{min-height:70px;flex-basis:70px;max-height:120px;padding:5px;}.msg{font-size:18px;padding:7px 9px;}.text-option summary{min-height:28px;padding:4px;}
+}
+@media(orientation:portrait){
+ .app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,52fr) minmax(0,48fr);}
+ .face-side{padding:6px 10px;gap:3px;border-right:0;border-bottom:1px solid #ded9cc;}.face{max-height:none;}.name{font-size:clamp(22px,3.6vh,40px);}.store{font-size:14px;}.status{font-size:12px;min-height:16px;}.brand-caption{display:none;}
+ .settings{top:7px;bottom:auto;left:auto;right:8px;}.settings summary{font-size:11px;padding:6px 9px;}.settings-panel{top:38px;bottom:auto;left:auto;right:0;max-height:75dvh;}
+ .chat-side{justify-content:flex-start;padding:9px 12px;gap:8px;}.voice-primary{padding:10px 12px;}.voice-copy h1{font-size:23px;}.voice-primary #mic{width:88px;height:88px;}.quick button{min-height:48px;}.msg{font-size:18px;}.log{min-height:100px;flex-basis:100px;max-height:24dvh;}
+}
+
+</style><link rel="stylesheet" href="/web.css">
+</head>
+<body>
+<div class="app">
+  <section class="face-side">
+    <div id="face" class="face">
+      <!-- 오르방: 길쭉한 돌 몸 + 작은 중절모 + 왕눈이 + 콧수염 + 메롱 -->
+      <svg viewBox="0 0 180 320" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id="pores" width="12" height="12" patternUnits="userSpaceOnUse">
+            <circle cx="3" cy="3" r="1.2" fill="#55514b"/><circle cx="9" cy="8" r=".9" fill="#55514b"/>
+            <circle cx="5" cy="10" r=".6" fill="#8a857c"/>
+          </pattern>
+          <linearGradient id="shade" x1="0" x2="1">
+            <stop offset="0" stop-color="#000" stop-opacity=".18"/>
+            <stop offset=".35" stop-color="#000" stop-opacity="0"/>
+            <stop offset=".8" stop-color="#000" stop-opacity="0"/>
+            <stop offset="1" stop-color="#000" stop-opacity=".22"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="90" cy="312" rx="66" ry="6" fill="#000" opacity=".1"/>
+        <!-- 팔: 엄지 척 -->
+        <g class="arm">
+          <rect x="14" y="214" width="28" height="30" rx="10" fill="#77726a"/>
+          <rect x="14" y="214" width="28" height="30" rx="10" fill="url(#pores)" opacity=".5"/>
+          <rect x="18" y="192" width="11" height="28" rx="5.5" fill="#77726a"/>
+          <path d="M20 224 h18 M20 232 h18" stroke="#5a564f" stroke-width="1.6" stroke-linecap="round"/>
+        </g>
+        <!-- 몸 -->
+        <path id="body" d="M40 70 Q40 42 70 40 L112 40 Q142 42 142 72 L146 290 Q146 308 128 308 L52 308 Q34 308 34 290 Z" fill="var(--stone)"/>
+        <path d="M40 70 Q40 42 70 40 L112 40 Q142 42 142 72 L146 290 Q146 308 128 308 L52 308 Q34 308 34 290 Z" fill="url(#pores)" opacity=".55"/>
+        <path d="M40 70 Q40 42 70 40 L112 40 Q142 42 142 72 L146 290 Q146 308 128 308 L52 308 Q34 308 34 290 Z" fill="url(#shade)"/>
+        <!-- 중절모 -->
+        <g class="hat">
+          <ellipse cx="92" cy="42" rx="30" ry="6" fill="#1f1d1b"/>
+          <path d="M70 42 Q70 14 92 14 Q114 14 114 42 Z" fill="#26231f"/>
+          <path d="M76 22 Q84 17 92 17" stroke="#555" stroke-width="2" fill="none" stroke-linecap="round"/>
+        </g>
+        <clipPath id="eyeL"><circle cx="72" cy="88" r="15.8"/></clipPath>
+        <clipPath id="eyeR"><circle cx="110" cy="88" r="15.8"/></clipPath>
+        <!-- 왕눈이 -->
+        <g class="eye"><circle cx="72" cy="88" r="15" fill="#fbfaf6" stroke="#cfc9bf" stroke-width="1.5"/>
+          <circle class="pupil" cx="74" cy="92" r="7.5" fill="#151412"/></g>
+        <g class="eye"><circle cx="110" cy="88" r="15" fill="#fbfaf6" stroke="#cfc9bf" stroke-width="1.5"/>
+          <circle class="pupil p2" cx="108" cy="92" r="7.5" fill="#151412"/></g>
+        <!-- 눈꺼풀 (JS가 높이를 바꿔 깜빡임) -->
+        <g clip-path="url(#eyeL)"><rect class="lid" x="55" y="71" width="34" height="0" fill="#7a756d"/>
+          <rect class="lidline" x="55" y="71" width="34" height="0" fill="#3f3b36"/></g>
+        <g clip-path="url(#eyeR)"><rect class="lid" x="93" y="71" width="34" height="0" fill="#7a756d"/>
+          <rect class="lidline" x="93" y="71" width="34" height="0" fill="#3f3b36"/></g>
+        <!-- 큰 코 -->
+        <path d="M85 98 Q82 116 74 132 Q66 150 90 152 Q114 150 106 132 Q98 116 95 98 Z" fill="#817c73"/>
+        <path d="M85 98 Q82 116 74 132 Q66 150 90 152" fill="none" stroke="#5a564f" stroke-width="2"/>
+        <ellipse cx="96" cy="126" rx="3" ry="8" fill="#fff" opacity=".12"/>
+        <ellipse cx="83" cy="147" rx="3.5" ry="2.2" fill="#4a4641"/><ellipse cx="97" cy="147" rx="3.5" ry="2.2" fill="#4a4641"/>
+        <!-- 입 (벌린 입 속) -->
+        <g class="mouth">
+          <path id="mouthOut" fill="#ee8aa0"/>
+          <path id="mouthIn" fill="#c9566f"/>
+          <ellipse id="mouthShine" fill="#fff" opacity=".25"/>
+        </g>
+        <!-- 콧수염 -->
+        <path d="M90 156 Q80 150 70 156 Q62 162 58 156 Q60 166 72 165 Q84 164 90 160 Q96 164 108 165 Q120 166 122 156 Q118 162 110 156 Q100 150 90 156 Z" fill="#141312"/>
+      </svg>
+    </div>
+    <div class="name">오르방 봇</div>
+    <div class="store">제주 모이소</div>
+    <div class="status" id="status" role="status"></div>
+    <div class="brand-caption">제주 모이소 AI 안내 친구</div>
+    <details class="settings" hidden><summary>⚙ 음성 설정 및 진단</summary><div class="settings-panel"><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="previewVoice" style="padding:10px;border:0;border-radius:9px">브라우저 음성 테스트</button><button id="sampleTest" style="padding:10px;border:0;border-radius:9px">저장된 AI 음성 듣기</button><button id="speakerTest" style="padding:10px;border:0;border-radius:9px">스피커 확인음</button><button id="voiceTest" style="padding:10px;border:0;border-radius:9px;cursor:pointer">🔊 소리 테스트</button><button id="mute" style="padding:10px;border:0;border-radius:9px;cursor:pointer">소리 끄기</button></div><div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;font-size:14px"><label>남성 음성 <select id="voicePick"><option>M1</option><option>M2</option><option selected>M3</option><option>M4</option><option>M5</option></select></label><label>속도 <input id="speedPick" type="range" min="0.7" max="1.5" step="0.05" value="1" style="width:85px"><output id="speedVal">1.00</output></label><label>높이 <input id="pitchPick" type="range" min="-6" max="6" step="1" value="-2" style="width:85px"><output id="pitchVal">-2</output></label></div><div id="warmInfo" style="font-size:12px;text-align:center">엔진 준비 상태 확인</div><div id="perfInfo" style="font-size:12px;text-align:center" aria-live="polite"></div><div id="voiceStatus" style="font-size:12px;text-align:center" role="status">V2.5.3 UI · Supertonic 3 로컬 남성 음성 · 소리 테스트를 눌러 봅서</div>
+  </div></details>
+  </section>
+
+  <section class="chat-side">
+    <header class="topline"><span>JEJU MOISO <b>· ORBANG</b></span><button id="resetChat" type="button">처음으로</button></header>
+    <section class="voice-primary" id="voicePrimary" aria-label="음성 대화">
+      <div class="voice-copy"><span class="eyebrow">01 · 음성 대화</span><h1>오르방에게 말해 봅서!</h1><p id="micStatus" role="status">마이크를 누르고 질문해 주세요.</p></div>
+      <button id="mic" type="button" aria-label="음성 질문 시작" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg><span id="micLabel">말하기</span></button>
+      <button id="endSession" type="button" hidden style="padding:12px;border:2px solid #fff;border-radius:12px;background:#fff;color:#24463c;font:inherit;font-weight:700;cursor:pointer">대화 종료</button><div class="voice-modes"><label>대화 모드 <select id="aiMode"><option value="cloud">OpenAI 실시간 AI (유료)</option></select></label><label id="cloudVoiceRow" hidden>실시간 목소리 <select id="cloudVoice"><option value="cedar">Cedar · 따뜻한 목소리</option><option value="echo">Echo · 비교 음성</option><option value="ash">Ash · 비교 음성</option></select></label></div><div id="rtInfo" style="grid-column:1/-1;font-size:12px;text-align:center">무료 로컬 모드 · 기존 음성 설정 적용</div><div class="voice-help" id="voiceHelp">한 번 누르면 연속 대화 · 대화 종료로 마이크 끄기</div>
+    </section>
+    <div class="quick-heading"><span class="eyebrow">02 · 자주 묻는 질문</span><span>버튼으로 바로 물어보세요</span></div>
+    <div class="quick" id="quick">
+      <button data-q="이 매장에 어떤 상품이 있어요?"><span class="ic">🛍️</span><span>어떤 상품이 있나요?</span></button>
+      <button data-q="오늘 날씨 어때요?"><span class="ic">🌤️</span><span>오늘 제주 날씨</span></button>
+      <button data-q="매장 영업시간 알려 주세요"><span class="ic">🕒</span><span>영업시간</span></button>
+      <button data-q="선물 추천해 주세요"><span class="ic">🎁</span><span>선물 추천</span></button>
+      <button data-q="매장 위치 알려 주세요"><span class="ic">📍</span><span>매장 위치</span></button>
+      <button data-q="제주 모이소 매장 소개해 주세요"><span class="ic">👋</span><span>모이소 소개</span></button>
+    </div>
+    <div class="caption-heading"><span>03 · 대화 자막</span><span>위아래로 스크롤</span></div>
+    <div class="log" id="log" role="log" aria-live="polite"></div>
+    <details class="text-option" id="textOption"><summary>⌨ 직접 입력하기</summary><form class="input" id="form"><input id="text" placeholder="궁금한 내용을 입력해 주세요" autocomplete="off" maxlength="300"><button id="send">보내기</button></form></details>
+  </section>
+</div>
+
+<div class="access-bar"><button id="accessOpen" type="button">접속 암호 입력</button><span>음성·검색은 접속 권한이 필요합니다.</span></div><dialog id="accessDialog"><form id="accessForm"><h2>오르방 접속</h2><label for="accessCode">접속 암호</label><input id="accessCode" type="password" autocomplete="current-password" maxlength="160" required><p id="accessStatus" role="status"></p><button type="submit">접속</button> <button type="button" id="accessCancel">닫기</button></form></dialog><script src="/app.js"></script>
+</body></html>
