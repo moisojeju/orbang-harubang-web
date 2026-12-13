@@ -11,6 +11,16 @@ const perfNow=()=>performance.now();
 function showPerf(){const names={stt:'음성 인식',answer:'답변',tts:'첫 음성 준비'};document.getElementById('perfInfo').textContent=Object.entries(perfStats).map(([k,v])=>names[k]+' '+(v/1000).toFixed(1)+'초').join(' · ');}
 async function warmStatus(){try{const r=await fetch('/api/warm/status',{signal:AbortSignal.timeout(3000)});if(!r.ok)return;const d=await r.json();document.getElementById('warmInfo').textContent='엔진: '+d.state;if(d.state.includes('준비 중')||d.state==='대기')setTimeout(warmStatus,2000);}catch(e){}}
 
+const explicitWeb=text=>/(?:웹\s*검색|인터넷\s*(?:에서|으로)?\s*(?:검색|찾아|확인)|\bweb search\b|공식\s*출처|출처\s*링크)/i.test(text);
+async function askWeb(query,signal){
+ const res=await fetch('/api/web/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(28000)]):AbortSignal.timeout(28000)});
+ const data=await res.json();if(!res.ok){const error=Error(data.error||'검색 실패');error.status=res.status;throw error;}return data;
+}
+function citeSources(box,sources){
+ const p=document.createElement('div');p.className='source-links';p.append(document.createTextNode('검색 출처'));
+ for(const s of (sources||[])){try{const u=new URL(s.url);if(u.protocol!=='https:'||u.username||u.password)continue;const a=document.createElement('a');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=s.title||u.hostname;p.append(a);}catch{}}
+ if(p.children.length)box.append(p);log.scrollTop=log.scrollHeight;
+}
 async function answer(text){
  const q=text.toLowerCase();
  if(/날씨|기온|우산|비 와|바람/.test(q)){
@@ -191,8 +201,12 @@ async function send(q, turn=null) {
   const wait = add('', 'bot'); wait.innerHTML = '<span class="dots"><span></span><span></span><span></span></span>';
   try {
     if(turn===null)perfStats={};delete perfStats.answer;delete perfStats.tts;showPerf();
-    const answerStart=perfNow();const reply = await answer(q);perfStats.answer=perfNow()-answerStart;showPerf();if(turn===null||turn===sessionId){status.textContent='음성 준비 중…';micStatus.textContent='오르방이 목소리를 준비하고 있수다…';}
-    if(turn===null || turn===sessionId){conversationHistory.push({role:'user',content:q},{role:'assistant',content:reply});conversationHistory=conversationHistory.slice(-8);await say(reply, wait);} else wait.remove();
+    const answerStart=perfNow();let sources=[],reply;
+    if(explicitWeb(q)){
+      try{const data=await askWeb(q);reply=data.result;sources=data.sources;}
+      catch(err){if(err.status===401)document.getElementById('accessDialog').showModal();reply='인터넷 검색을 완료하지 못했수다. '+(err.status===401?'먼저 접속 암호를 확인해 줍서.':'잠시 후 다시 시도해 줍서.');}
+    }else reply=await answer(q);perfStats.answer=perfNow()-answerStart;showPerf();if(turn===null||turn===sessionId){status.textContent='음성 준비 중…';micStatus.textContent='오르방이 목소리를 준비하고 있수다…';}
+    if(turn===null || turn===sessionId){conversationHistory.push({role:'user',content:q},{role:'assistant',content:reply});conversationHistory=conversationHistory.slice(-8);await say(reply, wait);if(sources?.length)citeSources(wait,sources);} else wait.remove();
     setBusy(false);
   } catch (e) {
     if(turn===null || turn===sessionId) await say('연결이 잠시 끊겼수다. 다시 눌러 봅서.', wait); else wait.remove();
@@ -266,9 +280,11 @@ try{const v=localStorage.getItem('orbang-cloud-voice');if(['cedar','echo','ash']
 cloudVoice.onchange=()=>{try{localStorage.setItem('orbang-cloud-voice',cloudVoice.value);}catch(e){}};
 const oldMute=document.getElementById('mute').onclick;document.getElementById('mute').onclick=()=>{if(rt&&soundEnabled)rtStop('음소거로 실시간 대화를 종료했수다.');oldMute();};
 let rt=null, rtSerial=0, rtTokens=0;
+const sttState=document.getElementById('sttState');
+function showStt(message){sttState.textContent='한국어 음성 인식 · '+message;}
 const localMic=mic.onclick, localEnd=endSession.onclick, localReset=document.getElementById('resetChat').onclick;
 function rtStop(msg='대화가 끝났수다. 다시 말하기를 눌러 줍서.'){
- const r=rt;rt=null;rtSerial++;if(r){for(const t of ['idle','limit','connectTimer','watchdog','reopen','drainCheck'])clearTimeout(r[t]);r.abort.abort();r.stream?.getTracks().forEach(t=>t.stop());r.remote?.getTracks().forEach(t=>t.stop());r.dc?.close();r.pc?.close();r.audio?.pause();if(r.audio)r.audio.srcObject=null;r.node?.disconnect();r.meter?.disconnect();}
+ showStt('마이크 꺼짐');const r=rt;rt=null;rtSerial++;if(r){for(const t of ['idle','limit','connectTimer','watchdog','reopen','drainCheck'])clearTimeout(r[t]);r.abort.abort();r.stream?.getTracks().forEach(t=>t.stop());r.remote?.getTracks().forEach(t=>t.stop());r.dc?.close();r.pc?.close();r.audio?.pause();if(r.audio)r.audio.srcObject=null;r.node?.disconnect();r.meter?.disconnect();}
  analyser=null;finishVoice();face.classList.remove('thinking','rt-happy','rt-calm');lidBase=0;setLid(0);endSession.hidden=true;modeSelect.disabled=false;cloudVoice.disabled=false;micState('idle',msg);resetIdle();
 }
 function rtSend(r,event){if(rt===r&&r.dc?.readyState==='open')r.dc.send(JSON.stringify(event));}
@@ -304,8 +320,8 @@ function rtEmotion(text){face.classList.remove('rt-happy','rt-calm');if(/힘들|
 async function rtTool(r,item){
  if(item.name==='web_lookup'){
   let data={result:'검색에 실패했수다. 확인되지 않은 정보는 답하지 마세요.',sources:[]};
-  try{micStatus.textContent='인터넷에서 확인하고 있수다…';const query=JSON.parse(item.arguments).query;const res=await fetch('/api/web/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query}),signal:AbortSignal.any([r.abort.signal,AbortSignal.timeout(50000)])});const d=await res.json();if(!res.ok)throw Error(d.error||'검색 실패');data=d;
-   if(rt===r){const box=add('검색 출처','bot');for(const source of data.sources||[]){const u=new URL(source.url);if(u.protocol!=='https:')continue;const a=document.createElement('a');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=source.title; a.style.cssText='display:block;font-size:.75em;overflow-wrap:anywhere;margin-top:6px';box.append(a);}log.scrollTop=log.scrollHeight;}
+  try{micStatus.textContent='인터넷에서 확인하고 있수다…';data=await askWeb(JSON.parse(item.arguments).query,r.abort.signal);
+   if(rt===r)citeSources(add('인터넷에서 확인했수다.','bot'),data.sources);
   }catch(e){if(rt===r)rtInfo.textContent='인터넷 검색 실패: '+e.message;}
   rtSend(r,{type:'conversation.item.create',item:{type:'function_call_output',call_id:item.call_id,output:JSON.stringify(data)}});return;
  }
@@ -315,14 +331,15 @@ async function rtTool(r,item){
 }
 async function rtEvent(r,e){
  if(rt!==r)return;
- if(e.type==='error'){rtInfo.textContent='실시간 API 오류: '+(e.error?.code||'연결 오류');rtStop('실시간 연결 오류 · 설정에서 로컬 모드를 선택해 줍서.');return;}
- if(e.type==='input_audio_buffer.speech_started'&&r.phase==='listening'){clearTimeout(r.idle);r.phase='speaking';clearTimeout(r.watchdog);r.watchdog=setTimeout(()=>{if(rt===r&&r.phase==='speaking')rtStop('말씀 시간이 길어 대화를 종료했수다. 다시 말해 줍서.');},60000);rtUser(r,e.item_id);micStatus.textContent='듣고 있수다!';}
+ if(e.type==='error'){rtInfo.textContent='실시간 API 오류: '+(e.error?.code||'연결 오류');rtStop('실시간 연결 오류 · 다시 연결하거나 이 PC의 로컬 화면을 열어 줍서.');return;}
+ if(e.type==='input_audio_buffer.speech_started'&&r.phase==='listening'){showStt('말소리 감지');clearTimeout(r.idle);r.phase='speaking';clearTimeout(r.watchdog);r.watchdog=setTimeout(()=>{if(rt===r&&r.phase==='speaking')rtStop('말씀 시간이 길어 대화를 종료했수다. 다시 말해 줍서.');},60000);rtUser(r,e.item_id);micStatus.textContent='듣고 있수다!';}
  if(e.type==='input_audio_buffer.speech_stopped'||e.type==='input_audio_buffer.committed'){
   rtUser(r,e.item_id);if(r.phase==='speaking'||r.phase==='listening'){r.awaitingResponse=true;rtHold(r);face.classList.add('thinking');micStatus.textContent='생각하는 중…';document.getElementById('micLabel').textContent='답변 중';}
  }
  if(['conversation.item.added','conversation.item.created'].includes(e.type)&&e.item?.role==='user')rtUser(r,e.item.id);
  if(e.type==='conversation.item.input_audio_transcription.completed'||e.type==='conversation.item.input_audio_transcription.failed'){
-  const el=rtUser(r,e.item_id);if(el)el.textContent=e.transcript?.trim()||'음성을 글자로 표시하지 못했수다.';
+  const el=rtUser(r,e.item_id);const transcript=e.transcript?.trim();if(el)el.textContent=transcript||'음성을 글자로 표시하지 못했수다.';
+  showStt(transcript?'자막 변환 완료':e.type.endsWith('.failed')?'자막 변환 실패 · 다시 말해 줍서':'말소리가 명확하지 않음');
   if(/^(대화\s*종료|그만|종료)[.!?。]*$/.test(e.transcript?.trim()||'')){r.goodbye=true;if(r.phase==='listening')rtStop('또 옵서예!');}
  }
  if(e.type==='response.created'){r.awaitingResponse=false;rtHold(r);r.quietSince=0;rtResponse(r,e.response.id);face.classList.add('thinking');}
@@ -352,8 +369,8 @@ async function rtStart(){
  if(rt){rtStop();return;}if(busy||micPhase!=='idle')return;if(!soundEnabled){micStatus.textContent='소리를 켜고 다시 말해 줍서.';return;}
  if(!window.isSecureContext){micStatus.textContent='보안 연결(HTTPS)로 열어 줍서.';return;}
  if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){micStatus.textContent='Chrome 또는 Edge 마이크 권한을 확인해 줍서.';return;}
- stopVoice();talkId++;unlockVoice();log.innerHTML='';add(GREETING,'bot');const r={id:++rtSerial,abort:new AbortController(),captions:new Map(),responses:new Map(),phase:'connecting',awaitingResponse:false,toolPending:false};rt=r;endSession.hidden=false;modeSelect.disabled=true;cloudVoice.disabled=true;micState('opening','실시간 AI 연결 중…');
- r.connectTimer=setTimeout(()=>{if(rt===r)rtStop('연결 시간 초과 · 로컬 모드를 이용해 줍서.');},45000);
+ stopVoice();talkId++;unlockVoice();log.innerHTML='';add(GREETING,'bot');const r={id:++rtSerial,abort:new AbortController(),captions:new Map(),responses:new Map(),phase:'connecting',awaitingResponse:false,toolPending:false};rt=r;endSession.hidden=false;modeSelect.disabled=true;cloudVoice.disabled=true;micState('opening','실시간 AI 연결 중…');showStt('마이크 권한 및 서버 연결 확인 중');
+ r.connectTimer=setTimeout(()=>{if(rt===r)rtStop('연결 시간 초과 · 네트워크를 확인하고 다시 연결해 줍서.');},45000);
  try{
  const health=await fetch('/api/realtime/status',{signal:r.abort.signal});const readiness=await health.json();if(!readiness.ready)throw Error('서버에서 API 키와 접속 암호를 설정해 줍서.');if(!readiness.authenticated){document.getElementById('accessDialog').showModal();throw Error('접속 암호를 입력하고 다시 말하기를 눌러 줍서.');}
  const acquired=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});if(rt!==r){acquired.getTracks().forEach(t=>t.stop());return;}r.stream=acquired;rtMic(r,false);
@@ -362,10 +379,10 @@ async function rtStart(){
  r.pc.onconnectionstatechange=()=>{if(rt===r&&['failed','closed'].includes(r.pc.connectionState))rtStop('연결이 끊겼수다. 다시 연결해 줍서.');};
  for(const t of r.stream.getTracks())r.pc.addTrack(t,r.stream);
  r.dc=r.pc.createDataChannel('oai-events');r.dc.onmessage=ev=>{try{rtEvent(r,JSON.parse(ev.data)).catch(()=>{if(rt===r)rtStop('실시간 이벤트 처리 오류');});}catch(e){}};
- r.dc.onopen=()=>{if(rt!==r)return;clearTimeout(r.connectTimer);micState('recording','실시간 AI 연결 완료 · 편하게 말해 봅서!');document.getElementById('micLabel').textContent='대화 중';rtInfo.textContent='OpenAI 연결 · 음성 전송 및 API 과금 중';r.phase='listening';rtMic(r,true);rtIdle(r);r.limit=setTimeout(()=>{if(rt!==r)return;if(r.phase==='listening')rtStop('5분 대화 시간이 끝났수다.');else r.expired=true;},300000);};
+ r.dc.onopen=()=>{if(rt!==r)return;clearTimeout(r.connectTimer);micState('recording','실시간 AI 연결 완료 · 편하게 말해 봅서!');document.getElementById('micLabel').textContent='대화 중';rtInfo.textContent='OpenAI 연결 · 음성 전송 및 API 과금 중';r.phase='listening';rtMic(r,true);showStt('마이크 켜짐 · 말해 주세요');rtIdle(r);r.limit=setTimeout(()=>{if(rt!==r)return;if(r.phase==='listening')rtStop('5분 대화 시간이 끝났수다.');else r.expired=true;},300000);};
  const offer=await r.pc.createOffer();await r.pc.setLocalDescription(offer);
  const res=await fetch('/api/realtime/session',{method:'POST',headers:{'Content-Type':'application/sdp','X-Orbang-Voice':cloudVoice.value},body:offer.sdp,signal:r.abort.signal});if(!res.ok){const d=await res.json();throw Error(d.error||'API 연결 실패');}const sdp=await res.text();if(rt!==r)return;await r.pc.setRemoteDescription({type:'answer',sdp});
- }catch(e){if(rt===r)rtStop('실시간 연결 실패: '+e.message);}
+ }catch(e){if(rt===r){const hint={NotAllowedError:'브라우저 주소창에서 마이크를 허용해 주세요.',NotFoundError:'마이크가 연결되어 있는지 확인해 주세요.',NotReadableError:'다른 앱에서 마이크를 사용 중인지 확인해 주세요.'};rtStop('실시간 연결 실패: '+(hint[e.name]||e.message));}}
 }
 mic.onclick=()=>modeSelect.value==='cloud'?rtStart():localMic();
 endSession.onclick=()=>rt?rtStop():localEnd();
@@ -374,4 +391,6 @@ window.addEventListener('pagehide',()=>{if(rt)rtStop();});
 modeSelect.onchange=()=>{cloudVoiceRow.hidden=modeSelect.value!=='cloud';if(rt)rtStop();if(sessionActive)endConversation();rtInfo.textContent=modeSelect.value==='cloud'?'실시간 모드: 음성과 검색어가 OpenAI로 전송되며 검색 및 음성 API 요금이 발생합니다. 오르방은 AI 음성입니다.':'무료 로컬 모드 · 기존 음성 설정 적용';};
 
 modeSelect.value='cloud';cloudVoiceRow.hidden=false;modeSelect.onchange();start();resetIdle();
-const accessDialog=document.getElementById('accessDialog');document.getElementById('accessOpen').onclick=()=>accessDialog.showModal();document.getElementById('accessCancel').onclick=()=>accessDialog.close();document.getElementById('accessForm').onsubmit=async e=>{e.preventDefault();const box=document.getElementById('accessCode'),msg=document.getElementById('accessStatus');let code=box.value;box.value='';try{const res=await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})});code='';const d=await res.json();if(!res.ok)throw Error(d.error||'접속 실패');accessDialog.close();document.getElementById('accessOpen').textContent='접속 확인됨';}catch(err){msg.textContent=err.message;}};
+const accessDialog=document.getElementById('accessDialog');document.getElementById('accessOpen').onclick=()=>accessDialog.showModal();document.getElementById('accessCancel').onclick=()=>accessDialog.close();document.getElementById('accessForm').onsubmit=async e=>{e.preventDefault();const box=document.getElementById('accessCode'),msg=document.getElementById('accessStatus');let code=box.value;box.value='';try{const res=await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})});code='';const d=await res.json();if(!res.ok)throw Error(d.error||'접속 실패');accessDialog.close();document.getElementById('accessOpen').textContent='접속 확인됨';document.getElementById('accessHelp').textContent='음성·인터넷 검색 사용 가능';}catch(err){msg.textContent=err.message;}};
+
+fetch('/api/realtime/status',{signal:AbortSignal.timeout(5000)}).then(r=>r.ok?r.json():{}).then(d=>{if(d.authenticated){document.getElementById('accessOpen').textContent='접속 확인됨';document.getElementById('accessHelp').textContent='음성·인터넷 검색 사용 가능';}}).catch(()=>{});
