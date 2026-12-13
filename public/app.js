@@ -203,10 +203,10 @@ async function send(q, turn=null) {
     if(turn===null)perfStats={};delete perfStats.answer;delete perfStats.tts;showPerf();
     const answerStart=perfNow();let sources=[],reply;
     if(explicitWeb(q)){
-      try{const data=await askWeb(q);reply=data.result;sources=data.sources;}
+      try{const data=await askWeb(q);reply=data.result.replace(/\[([^\]]+)\]\(https?:\/\/[^)\s]+\)/g,'$1');sources=data.sources;}
       catch(err){if(err.status===401)document.getElementById('accessDialog').showModal();reply='인터넷 검색을 완료하지 못했수다. '+(err.status===401?'먼저 접속 암호를 확인해 줍서.':'잠시 후 다시 시도해 줍서.');}
     }else reply=await answer(q);perfStats.answer=perfNow()-answerStart;showPerf();if(turn===null||turn===sessionId){status.textContent='음성 준비 중…';micStatus.textContent='오르방이 목소리를 준비하고 있수다…';}
-    if(turn===null || turn===sessionId){conversationHistory.push({role:'user',content:q},{role:'assistant',content:reply});conversationHistory=conversationHistory.slice(-8);await say(reply, wait);if(sources?.length)citeSources(wait,sources);} else wait.remove();
+    if(turn===null || turn===sessionId){conversationHistory.push({role:'user',content:q},{role:'assistant',content:reply});conversationHistory=conversationHistory.slice(-8);const playback=say(reply,wait);if(sources?.length)citeSources(wait,sources);await playback;} else wait.remove();
     setBusy(false);
   } catch (e) {
     if(turn===null || turn===sessionId) await say('연결이 잠시 끊겼수다. 다시 눌러 봅서.', wait); else wait.remove();
