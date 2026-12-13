@@ -1,0 +1,11 @@
+# 말하는 하르방 (Netlify 웹판)
+
+PC에서 실행하던 오르방 V2.5.3의 화면, OpenAI 실시간 음성(WebRTC), 인터넷 검색, 매장 FAQ를 Netlify Functions로 옮긴 버전입니다. Windows용 Python, Ollama, Whisper, Supertonic 설치본은 포함하지 않습니다. FAQ/텍스트 재생은 기기의 한국어 브라우저 음성에 의존합니다.
+
+## Netlify 배포
+1. GitHub에서 이 저장소를 연결합니다. Netlify는 `netlify.toml`로 빌드 설정을 읽습니다.
+2. Netlify의 환경 변수 설정에서 **Functions 전용 비밀값** `OPENAI_API_KEY` 및 `ORBANG_ACCESS_CODE`를 추가합니다. 코드에는 적지 않습니다. 접속 암호는 예측하기 어려운 16자 이상으로 정하고 키와 다른 값으로 사용하세요.
+3. 배포한 HTTPS 주소를 열고 접속 암호 입력 → 말하기 → 마이크 허용 순으로 시험합니다. 입력한 암호로 발급되는 6시간 쿠키는 HttpOnly/HTTPS 전용입니다. 잠금 없이 유료 API를 제공하지 않습니다. 검색과 대화는 OpenAI 사용량에 따라 과금될 수 있습니다. OpenAI 프로젝트의 모니터링 및 비용 한도를 별도로 설정하세요. 인스턴스별 호출 제한은 전역 지출 상한이 아닙니다.
+4. 비밀번호 또는 키를 갱신하려면 Netlify 비밀값을 바꾸고 다시 배포합니다. 개인용 PC 버전은 바뀌지 않습니다.
+
+OpenAI 권한: Realtime Request, Responses Write. 브라우저에 프로젝트 키가 전달되지 않습니다. Netlify에는 초기 WebRTC 연결과 검색 요청만 전달되고, 연결 후 실시간 음성은 브라우저와 OpenAI 간 처리됩니다. 앱에 검색 기록을 저장하지 않습니다. 실시간 세션에는 브라우저 UI에서 5분 안내 및 무음 종료를 둡니다.
