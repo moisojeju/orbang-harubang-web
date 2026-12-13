@@ -13,3 +13,5 @@ OpenAI 권한: Realtime Request, Responses Write. 브라우저에 프로젝트 �
 ### 음성 인식과 검색
 - 호스팅 웹 앱은 접속 암호와 마이크 허용 후 OpenAI 실시간 한국어 자막을 사용합니다. 글자 검색과 음성 검색은 동일한 서버 경로와 출처 표시를 사용합니다. 글자로는 “웹 검색:”을 붙이면 매장 안내보다 검색이 우선합니다.
 - Windows 원본 PC에서는 로컬 서버가 실행된 상태로 하단의 로컬 음성 인식 링크를 누르면 faster-whisper/CTranslate2 모델 stt_model_small을 사용합니다. 모델은 Netlify나 GitHub에 공개하지 않습니다.
+
+글자 답변은 음성 대화와 같은 OpenAI Realtime 모델·선택 목소리·읽기 속도를 사용합니다. 수신 전용 WebRTC 연결이므로 글자 입력 시 마이크는 활성화되지 않습니다. 이 재생에도 OpenAI API 요금이 발생합니다. 연결 실패 시 다른 목소리로 바꾸지 않고 이유를 표시합니다.
