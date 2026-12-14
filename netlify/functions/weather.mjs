@@ -53,7 +53,7 @@ export async function getWeather(args,key,now=new Date()){
   const u=new URL('/data/2.5/'+(when==='current'?'weather':'forecast'),api);
   u.search=new URLSearchParams({lat,lon,units:'metric',lang:'kr',appid:key});
   const d=await getJSON(u);
-  if(when==='current'&&allNums(d.main?.temp,d.wind?.speed))return remember(say(label(day,when)+' '+name+'는 '+(d.weather?.[0]?.description||'기상 상태 미확인')+', 기온 '+round(d.main.temp)+'도, 바람 초속 '+round(d.wind.speed)+'미터우다. OpenWeather 기준이우다.',[source]));
+  if(when==='current'&&allNums(d.main?.temp,d.wind?.speed))return remember(say(label(day,when)+' '+name+' 날씨는 '+(d.weather?.[0]?.description||'기상 상태 미확인')+', 기온 '+round(d.main.temp)+'도, 바람 초속 '+round(d.wind.speed)+'미터우다. OpenWeather 기준이우다.',[source]));
   const hours=(Array.isArray(d.list)?d.list:[]).filter(x=>Number.isFinite(x.dt)&&kst.format(new Date(x.dt*1000))===day&&allNums(x.main?.temp,x.pop));
   if(!hours.length)throw Error('No forecast samples');
   const lows=hours.map(x=>x.main.temp), pops=hours.map(x=>x.pop);
@@ -69,6 +69,6 @@ export async function getWeather(args,key,now=new Date()){
   const i=d.daily?.time?.indexOf(day)??-1;
   const lo=d.daily?.temperature_2m_min?.[i], hi=d.daily?.temperature_2m_max?.[i], pop=d.daily?.precipitation_probability_max?.[i];
   if(i<0||!allNums(lo,hi,pop))throw Error('No usable forecast');
-  return remember(say(label(day,when)+' '+name+'는 최저 '+round(lo)+'도, 최고 '+round(hi)+'도, 강수확률은 최대 '+Math.round(pop)+'퍼센트우다.'+foot,credit));
+  return remember(say(label(day,when)+' '+name+' 예보는 최저 '+round(lo)+'도, 최고 '+round(hi)+'도, 강수확률은 최대 '+Math.round(pop)+'퍼센트우다.'+foot,credit));
  }catch{return say('지금은 '+name+' 날씨 자료를 받지 못했수다. 잠시 뒤 다시 물어봅서.');}
 }

@@ -291,7 +291,7 @@ async function send(q, turn=null) {
     if(turn===null)perfStats={};delete perfStats.answer;delete perfStats.tts;showPerf();
     const answerStart=perfNow();let sources=[],reply;
     try{
-      if(weatherQuestion(q)||lastWeatherLocation&&/^(?:(?:그럼|그러면)\s*)?(?:오늘|내일|모레)(?:은|는|도)?[.!? ]*$/u.test(q)){
+      if(!explicitWeb(q)&&(weatherQuestion(q)||lastWeatherLocation&&/^(?:(?:그럼|그러면)\s*)?(?:오늘|내일|모레)(?:은|는|도)?[.!? ]*$/u.test(q))){
         const args=typedWeather(q);
         const nonKorean=!/[가-힣]/u.test(q)&&/[A-Za-z\u3040-\u30ff\u3400-\u9fff]/u.test(q);
         const data=nonKorean&&!args.location?await askWeb(q):await askWeather(args);reply=data.result;sources=data.sources;lastWeatherLocation=data.location||lastWeatherLocation;
