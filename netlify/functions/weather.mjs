@@ -38,6 +38,7 @@ async function choose(location,key){
 }
 function label(key,when){const [y,m,d]=key.split('-').map(Number);return y+'년 '+m+'월 '+d+'일 '+({current:'현재',today:'오늘',tomorrow:'내일',day_after:'모레'})[when];}
 export async function getWeather(args,key,now=new Date()){
+ if(!key)return say('날씨를 직접 조회하는 연결은 아직 준비 중이우다. 최신 날씨는 기상청 날씨누리에서 확인해 줍서.',[{title:'기상청 날씨누리',url:'https://www.weather.go.kr/w/index.do'}]);
  const location=typeof args?.location==='string'?args.location.trim():'';
  const when=args?.when===undefined?'current':args.when;
  if(location.length>28||!['current','today','tomorrow','day_after'].includes(when))return say('국내 도시 이름과 오늘, 내일, 모레 중 언제인지 알려줍서.');
@@ -59,16 +60,5 @@ export async function getWeather(args,key,now=new Date()){
   const lows=hours.map(x=>x.main.temp), pops=hours.map(x=>x.pop);
   return remember(say(label(day,when)+' '+name+' 예보우다. 조회된 3시간 단위 예보 기준 기온 '+round(Math.min(...lows))+'도에서 '+round(Math.max(...lows))+'도, 가장 높은 강수확률은 '+Math.round(100*Math.max(...pops))+'퍼센트우다. OpenWeather 기준이우다.',[source]));
  }catch(e){console.warn('openweather_unavailable',{status:Number.isInteger(e.status)?e.status:null});}
- try{
-  const u=new URL('https://api.open-meteo.com/v1/forecast');
-  u.search=new URLSearchParams({latitude:lat,longitude:lon,current:'temperature_2m,wind_speed_10m',daily:'temperature_2m_min,temperature_2m_max,precipitation_probability_max',wind_speed_unit:'ms',timezone:'Asia/Seoul',forecast_days:'3'});
-  const d=await getJSON(u);
-  const credit=[{title:'Open-Meteo 대체 조회',url:'https://open-meteo.com/'}];
-  const foot=' OpenWeather 대신 Open-Meteo 기준이우다.';
-  if(when==='current'&&allNums(d.current?.temperature_2m,d.current?.wind_speed_10m))return remember(say(label(day,when)+' '+name+' 기온은 '+round(d.current.temperature_2m)+'도, 바람은 초속 '+round(d.current.wind_speed_10m)+'미터우다.'+foot,credit));
-  const i=d.daily?.time?.indexOf(day)??-1;
-  const lo=d.daily?.temperature_2m_min?.[i], hi=d.daily?.temperature_2m_max?.[i], pop=d.daily?.precipitation_probability_max?.[i];
-  if(i<0||!allNums(lo,hi,pop))throw Error('No usable forecast');
-  return remember(say(label(day,when)+' '+name+' 예보는 최저 '+round(lo)+'도, 최고 '+round(hi)+'도, 강수확률은 최대 '+Math.round(pop)+'퍼센트우다.'+foot,credit));
- }catch{return say('지금은 '+name+' 날씨 자료를 받지 못했수다. 잠시 뒤 다시 물어봅서.');}
+ return say('지금은 '+name+' 날씨 자료를 받지 못했수다. 기상청 날씨누리에서 확인해 줍서.',[{title:'기상청 날씨누리',url:'https://www.weather.go.kr/w/index.do'}]);
 }

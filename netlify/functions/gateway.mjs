@@ -35,7 +35,7 @@ function rate(kind, who, amount, windowMs){
 async function upstream(path, body, headers){
   return fetch('https://api.openai.com/v1/'+path,{method:'POST',headers:{Authorization:'Bearer '+process.env.OPENAI_API_KEY,...headers},body,signal:AbortSignal.timeout(23000),redirect:'error'});
 }
-const rubric=sessionDefaults.instructions.split('\n').filter(line=>!line.includes('lookup_info')&&!line.includes('weather_lookup')).join('\n')+'\n공식 공개 매장 자료: '+JSON.stringify(publicFacts)+'\n공식 자료에 없는 내부 정보나 실시간 가격·재고를 추측하지 않습니다. 오늘 영업 여부를 단정할 수 없으면 정규 운영시간만 안내합니다.';
+const rubric=sessionDefaults.instructions.split('\n').filter(line=>!line.includes('lookup_info')&&!line.includes('weather_lookup')).join('\n')+'\n공식 공개 매장 자료: '+JSON.stringify(publicFacts)+'\n오르방봇의 개발사·개발자를 묻는 질문에는 공식 공개 매장 자료의 developer 항목을 근거로, 두 정보를 함께 답합니다. 사용자 언어에 맞추되 회사명과 이름을 바꾸지 않습니다. 공개 자료에 없는 내부 정보나 실시간 가격·재고를 추측하지 않습니다. 오늘 영업 여부를 단정할 수 없으면 정규 운영시간만 안내합니다.';
 function unpack(obj){
   const sources=new Map(); const bits=[];
   for(const msg of obj.output||[])if(msg.type==='message')for(const item of msg.content||[])if(item.type==='output_text'){
@@ -74,6 +74,7 @@ export async function handler(event){
     const voice=['cedar','echo','ash'].includes(h['x-orbang-voice'])?h['x-orbang-voice']:'cedar';
     const session=structuredClone(sessionDefaults);
     session.audio.output.voice=voice;
+    session.instructions+='\n오르방봇 개발사 및 개발자의 공식 안내: '+publicFacts.developer+' 개발사·개발자 또는 누가 만들었는지 물으면 두 정보를 함께 답하고, 회사명과 이름은 바꾸지 않는다. 이 항목은 고정 안내이므로 검색하거나 다른 도구를 부르지 않아도 된다.';
     if(h['x-orbang-purpose']==='read-text'){
       delete session.audio.input.transcription;
       session.audio.input.turn_detection=null;
