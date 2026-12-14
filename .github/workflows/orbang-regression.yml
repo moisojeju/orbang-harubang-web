@@ -1,0 +1,20 @@
+name: Orbang regression
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixture-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --test tests/orbang-turn.test.cjs
+      - run: npm install --no-save --no-package-lock --ignore-scripts playwright@1.57.0
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: node tests/browser-smoke.cjs
