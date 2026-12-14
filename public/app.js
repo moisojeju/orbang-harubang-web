@@ -37,7 +37,7 @@ async function askWeather(args,signal){
  return d;
 }
 
-const songIntent=q=>/(?:노래(?:를)?\s*(?:불러|틀어|해\s*줘|만들어)|(?:\bsing\b|\bplay\b).{0,45}\b(?:song|jingle)\b|(?:歌って|歌を歌|歌を作)|(?:唱一首|唱个|唱歌|唱一曲))/iu.test(q)&&!/(?:번역|translate|노래\s*추천|lyrics|歌詞を|歌词)/iu.test(q);
+const songIntent=q=>/(?:환영곡(?:을)?\s*(?:들려|틀어|재생|불러)|노래(?:를)?\s*(?:불러|틀어|해\s*줘|만들어)|(?:\bsing\b|\bplay\b).{0,45}\b(?:song|jingle)\b|(?:歌って|歌を歌|歌を作)|(?:唱一首|唱个|唱歌|唱一曲))/iu.test(q)&&!/(?:번역|translate|노래\s*추천|lyrics|歌詞を|歌词)/iu.test(q);
 const requestedLanguage=[
  ['en',/영어|english|英語|英语/iu],['ja',/일본어|japanese|日本語|日语/iu],['zh',/중국어|mandarin|chinese|中文|普通话/iu],['ko',/한국어|제주어|korean|韓国語|韩语/iu],
  ['es',/스페인어|spanish|español/iu],['fr',/프랑스어|french|français/iu],['de',/독일어|german|deutsch/iu],['vi',/베트남어|vietnamese|tiếng việt/iu],['th',/태국어|thai|ภาษาไทย/iu],
@@ -51,16 +51,20 @@ function songArgs(q){
 function stopSong(){
  const song=songRun;if(!song)return;songRun=null;song.abort.abort();song.player?.pause();song.finish?.();if(song.url){song.player?.removeAttribute('src');URL.revokeObjectURL(song.url);}
 }
+const welcomeTracks=Object.freeze({"ko":["한국어","혼저 옵서예 / 모이소에서 만나요"],"en":["English","Welcome to Jeju / See you at Moiso"],"zh":["简体中文","欢迎到济州 / 莫伊索见"],"ja":["日本語","チェジュへようこそ / モイソで会おう"]});
 async function playSong(args,box,signal){
+ const lang=args?.language;
+ if(typeof lang!=='string'||!Object.hasOwn(welcomeTracks,lang))throw Error('환영곡은 한국어·영어·중국어·일본어 네 가지로 준비했수다.');
+ const trackInfo=welcomeTracks[lang];
  stopSong();
  const song={abort:new AbortController()};songRun=song;
  const cap=AbortSignal.timeout(27500);
  const signals=[song.abort.signal,cap];if(signal)signals.push(signal);
- const r=await fetch('/api/music/compose',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.any(signals)});
+ const r=await fetch('/songs/moiso-welcome-'+lang+'.mp3',{signal:AbortSignal.any(signals)});
  if(!r.ok){const d=await r.json().catch(()=>null);throw Error(d?.error||'노래를 준비하지 못했수다.');}
  const track=await r.blob();if(songRun!==song||!/^audio\/(?:mpeg|mp3)/i.test(track.type)||track.size<1024)throw Error('재생할 노래를 받지 못했수다.');
  const audio=document.createElement('audio');song.player=audio;song.url=URL.createObjectURL(track);audio.src=song.url;audio.controls=true;
- audio.setAttribute('aria-label','AI 창작 노래');box.textContent='AI 창작 노래';box.append(document.createElement('br'),audio);
+ audio.setAttribute('aria-label','모이소 환영곡 · '+trackInfo[0]);box.textContent='모이소 환영곡 · '+trackInfo[0]+' (로봇 보컬)';const lyric=document.createElement('div');lyric.textContent=trackInfo[1];box.append(lyric,audio);
  if(!soundEnabled)return '소리가 꺼져 있어 자동 재생하지 않았수다.';
  const ended=new Promise(resolve=>{const timer=setTimeout(resolve,17000);song.finish=()=>{clearTimeout(timer);resolve();};audio.onended=song.finish;audio.onerror=song.finish;});
  try{await audio.play();}catch{song.finish();return '재생 버튼으로 들어봐 줍서.';}
@@ -456,7 +460,7 @@ function rtCaption(r,id,who,initial=''){
 function rtUser(r,id){return rtCaption(r,id,'me','음성 인식 중…');}
 function rtEmotion(text){face.classList.remove('rt-happy','rt-calm');if(/힘들|속상|괜찮|걱정|아프|안타깝/.test(text))face.classList.add('rt-calm');else if(/반갑|잘도|고맙|재미|허허|좋네|축하|하하/.test(text))face.classList.add('rt-happy');}
 async function rtTool(r,item){
- if(item.name==='compose_song'){
+ if(item.name==='play_welcome_song'){
   let result='노래를 재생하지 못했수다.';
   let box=null;
   try{micStatus.textContent='창작 노래를 준비하고 있수다…';box=add('노래 준비 중…','bot');result=await playSong(JSON.parse(item.arguments),box,r.abort.signal);}
