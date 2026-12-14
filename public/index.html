@@ -128,6 +128,11 @@ body{font-family:"Noto Sans KR","Malgun Gothic",sans-serif} .app{grid-template-c
  .chat-side{justify-content:flex-start;padding:9px 12px;gap:8px;}.voice-primary{padding:10px 12px;}.voice-copy h1{font-size:23px;}.voice-primary #mic{width:88px;height:88px;}.quick button{min-height:48px;}.msg{font-size:18px;}.log{min-height:100px;flex-basis:100px;max-height:24dvh;}
 }
 
+.memory-card{padding:12px;border:1px solid #425070;border-radius:12px;margin-top:8px;line-height:1.5}
+.memory-card [hidden]{display:none!important}.memory-help{font-size:.85rem;opacity:.86}
+.memory-fields{display:grid;grid-template-columns:1fr;gap:6px;max-width:36rem}
+.memory-fields input,.memory-fields textarea,.memory-fields select{box-sizing:border-box;width:100%;font:inherit;padding:7px;color:inherit;background:#151d2e;border:1px solid #566585;border-radius:6px}
+.memory-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.memory-card pre{white-space:pre-wrap;font-size:.85rem}
 </style><link rel="stylesheet" href="/web.css?v=stt2">
 </head>
 <body>
@@ -219,9 +224,30 @@ body{font-family:"Noto Sans KR","Malgun Gothic",sans-serif} .app{grid-template-c
     </div>
     <div class="caption-heading"><span>03 · 대화 자막</span><span>위아래로 스크롤</span></div>
     <div class="log" id="log" role="log" aria-live="polite"></div>
+    <details class="text-option" id="memoryPanel">
+ <summary>🔒 내 기억·업무 요령</summary>
+ <section class="memory-card" aria-label="잠금 기억">
+  <p class="memory-help">기억은 이 브라우저에만 암호화해 저장합니다. 이름으로 조회하지 않습니다. 잠금 해제 중에만 저장한 메모를 AI 답변에 사용합니다. 다른 브라우저에는 공유되지 않으며, 암호를 잊으면 복구할 수 없습니다.</p>
+  <div id="memoryLocked">
+   <div class="memory-fields"><label for="memoryId">기억 ID (이름·전화번호 금지)</label><input id="memoryId" autocomplete="off" spellcheck="false" maxlength="32" placeholder="예: private-forest7">
+   <label for="memoryPass">개인 암호 (10자 이상)</label><input id="memoryPass" type="password" maxlength="128" autocomplete="off" placeholder="매장 접속 암호와 다르게">
+   <label for="memoryMode">새로 만들 때 용도</label><select id="memoryMode"><option value="personal">개인 대화</option><option value="work">업무 요령</option></select></div>
+   <label class="memory-help"><input id="memoryConsent" type="checkbox"> 이 브라우저에 저장하고, 열어 둔 동안 AI 답변에 사용하는 데 동의합니다.</label>
+   <div class="memory-actions"><button type="button" id="memoryOpen">내 기억 열기</button><button type="button" id="memoryCreate">새 기억 만들기</button></div>
+  </div>
+  <div id="memoryUnlocked" hidden>
+   <div class="memory-fields"><label for="memoryDisplayName">불리고 싶은 이름 (선택)</label><input id="memoryDisplayName" maxlength="30" autocomplete="off">
+   <label for="memoryNotes" id="memoryLabel">다음 대화에 쓸 메모</label><textarea id="memoryNotes" rows="4" maxlength="900" autocomplete="off" placeholder="개인정보나 비밀 정보는 제외하세요."></textarea></div>
+   <p class="memory-help">자동 저장하지 않습니다. 후보 만들기를 누르면 최근 한 문답만 AI에 보내 검토용 메모를 만듭니다. 업무 메모에는 확인된 절차·해결책과 검증 전 개선안을 구분해 저장하세요.</p>
+   <div class="memory-actions"><button type="button" id="memorySuggest">최근 대화에서 후보 만들기</button><button type="button" id="memorySave">검토 후 기억 저장</button><button type="button" id="memoryLock">잠그기</button><button type="button" id="memoryDelete">이 기억 삭제</button></div>
+   <details id="memoryWorkflowHistory" hidden><summary>업무 메모 이전 버전</summary><pre id="memoryHistoryText"></pre></details>
+  </div>
+  <p id="memoryStatus" role="status" aria-live="polite"></p>
+ </section>
+</details>
     <details class="text-option" id="textOption"><summary>⌨ 직접 입력하기</summary><form class="input" id="form"><input id="text" placeholder="궁금한 내용을 입력해 주세요" autocomplete="off" maxlength="300"><button id="send">보내기</button></form></details>
   </section>
 </div>
 
-<div class="access-bar"><button id="accessOpen" type="button">접속 암호 입력</button><span id="accessHelp">음성·검색은 접속 권한이 필요합니다.</span><a href="http://127.0.0.1:8080/" target="_blank" rel="noopener noreferrer">이 PC의 로컬 음성 인식 열기</a></div><dialog id="accessDialog"><form id="accessForm"><h2>오르방 접속</h2><label for="accessCode">접속 암호</label><input id="accessCode" type="password" autocomplete="current-password" maxlength="160" required><p id="accessStatus" role="status"></p><button type="submit">접속</button> <button type="button" id="accessCancel">닫기</button></form></dialog><script src="/app.js?v=welcome-songs-v1"></script>
+<div class="access-bar"><button id="accessOpen" type="button">접속 암호 입력</button><span id="accessHelp">음성·검색은 접속 권한이 필요합니다.</span><a href="http://127.0.0.1:8080/" target="_blank" rel="noopener noreferrer">이 PC의 로컬 음성 인식 열기</a></div><dialog id="accessDialog"><form id="accessForm"><h2>오르방 접속</h2><label for="accessCode">접속 암호</label><input id="accessCode" type="password" autocomplete="current-password" maxlength="160" required><p id="accessStatus" role="status"></p><button type="submit">접속</button> <button type="button" id="accessCancel">닫기</button></form></dialog><script src="/memory.js?v=1"></script><script src="/app.js?v=welcome-memory-v1"></script>
 </body></html>
