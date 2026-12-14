@@ -6,6 +6,7 @@ const STORE = {intro:'혼저옵서예! 제주 모이소에 잘도 오셨수다. 
 fetch('/store.json').then(r=>r.ok?r.json():{}).then(d=>Object.assign(STORE,d)).catch(()=>{});
 let conversationHistory=[];
 let lastWeatherLocation='';
+let songRun=null;
 let perfStats={};
 const perfNow=()=>performance.now();
 function showPerf(){const names={stt:'음성 인식',answer:'답변',tts:'첫 음성 준비'};document.getElementById('perfInfo').textContent=Object.entries(perfStats).map(([k,v])=>names[k]+' '+(v/1000).toFixed(1)+'초').join(' · ');}
@@ -35,6 +36,38 @@ async function askWeather(args,signal){
  const d=await r.json();if(!r.ok||!d.result)throw Object.assign(Error(d.error||'날씨 조회 실패'),{status:r.status});
  return d;
 }
+
+const songIntent=q=>/(?:노래(?:를)?\s*(?:불러|틀어|해\s*줘|만들어)|(?:\bsing\b|\bplay\b).{0,45}\b(?:song|jingle)\b|(?:歌って|歌を歌|歌を作)|(?:唱一首|唱个|唱歌|唱一曲))/iu.test(q)&&!/(?:번역|translate|노래\s*추천|lyrics|歌詞を|歌词)/iu.test(q);
+const requestedLanguage=[
+ ['en',/영어|english|英語|英语/iu],['ja',/일본어|japanese|日本語|日语/iu],['zh',/중국어|mandarin|chinese|中文|普通话/iu],['ko',/한국어|제주어|korean|韓国語|韩语/iu],
+ ['es',/스페인어|spanish|español/iu],['fr',/프랑스어|french|français/iu],['de',/독일어|german|deutsch/iu],['vi',/베트남어|vietnamese|tiếng việt/iu],['th',/태국어|thai|ภาษาไทย/iu],
+ ['id',/인도네시아어|indonesian|bahasa indonesia/iu],['pt',/포르투갈어|portuguese|português/iu],['it',/이탈리아어|italian|italiano/iu],['ar',/아랍어|arabic|العربية/iu],['hi',/힌디어|hindi|हिंदी/iu]
+];
+function songArgs(q){
+ const selected=requestedLanguage.find(x=>x[1].test(q));
+ const language=selected?.[0]||(/[\u3040-\u30ff]/u.test(q)?'ja':/[\u3400-\u9fff]/u.test(q)?'zh':/[가-힣]/u.test(q)?'ko':'en');
+ return {language,theme:/생일|축하|birthday|celebrat|誕生日|生日/iu.test(q)?'celebration':/친구|friend|友達|朋友/iu.test(q)?'greetings':'welcome'};
+}
+function stopSong(){
+ const song=songRun;if(!song)return;songRun=null;song.abort.abort();song.player?.pause();song.finish?.();if(song.url){song.player?.removeAttribute('src');URL.revokeObjectURL(song.url);}
+}
+async function playSong(args,box,signal){
+ stopSong();
+ const song={abort:new AbortController()};songRun=song;
+ const cap=AbortSignal.timeout(27500);
+ const signals=[song.abort.signal,cap];if(signal)signals.push(signal);
+ const r=await fetch('/api/music/compose',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.any(signals)});
+ if(!r.ok){const d=await r.json().catch(()=>null);throw Error(d?.error||'노래를 준비하지 못했수다.');}
+ const track=await r.blob();if(songRun!==song||!/^audio\/(?:mpeg|mp3)/i.test(track.type)||track.size<1024)throw Error('재생할 노래를 받지 못했수다.');
+ const audio=document.createElement('audio');song.player=audio;song.url=URL.createObjectURL(track);audio.src=song.url;audio.controls=true;
+ audio.setAttribute('aria-label','AI 창작 노래');box.textContent='AI 창작 노래';box.append(document.createElement('br'),audio);
+ if(!soundEnabled)return '소리가 꺼져 있어 자동 재생하지 않았수다.';
+ const ended=new Promise(resolve=>{const timer=setTimeout(resolve,17000);song.finish=()=>{clearTimeout(timer);resolve();};audio.onended=song.finish;audio.onerror=song.finish;});
+ try{await audio.play();}catch{song.finish();return '재생 버튼으로 들어봐 줍서.';}
+ await ended;
+ return audio.ended?'창작 노래 재생이 끝났수다.':'노래는 화면의 재생 버튼에서 다시 들을 수 있수다.';
+}
+
 async function askWeb(query,signal){
  const res=await fetch('/api/web/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(28000)]):AbortSignal.timeout(28000)});
  const data=await res.json();if(!res.ok){const error=Error(data.error||'검색 실패');error.status=res.status;throw error;}return data;
@@ -123,7 +156,7 @@ function saveSettings(){document.getElementById('speedVal').textContent=Number(s
 [voicePick,speedPick,pitchPick].forEach(el=>el.addEventListener('input',saveSettings));saveSettings();
 const voiceStatus=document.getElementById('voiceStatus'), synth=window.speechSynthesis;
 function finishVoice(){face.classList.remove('talking');target=SHAPES.idle; if(resolvePlayback){const r=resolvePlayback;resolvePlayback=null;r();}}
-function stopVoice(){stopSharedVoice();voiceGeneration++;if(synth)synth.cancel();if(source){try{source.stop();}catch(e){} source=null;} analyser=null;finishVoice();}
+function stopVoice(){stopSong();stopSharedVoice();voiceGeneration++;if(synth)synth.cancel();if(source){try{source.stop();}catch(e){} source=null;} analyser=null;finishVoice();}
 function unlockVoice(){unlocked=true;try{audioContext ||= new (window.AudioContext||window.webkitAudioContext)();audioContext.resume().catch(()=>{});}catch(e){} if(synth)synth.resume();}
 async function speak(text){
  const ttsStart=perfNow();
@@ -290,6 +323,11 @@ async function send(q, turn=null) {
   try {
     if(turn===null)perfStats={};delete perfStats.answer;delete perfStats.tts;showPerf();
     const answerStart=perfNow();let sources=[],reply;
+    if(songIntent(q)&&!explicitWeb(q)){
+      try{await playSong(songArgs(q),wait);if(turn!==null&&turn!==sessionId)wait.remove();}
+      catch(err){stopSong();if(turn===null||turn===sessionId)await say(err.message,wait,true);else wait.remove();}
+      setBusy(false);resetIdle();return;
+    }
     try{
       if(!explicitWeb(q)&&(weatherQuestion(q)||lastWeatherLocation&&/^(?:(?:그럼|그러면)\s*)?(?:오늘|내일|모레)(?:은|는|도)?[.!? ]*$/u.test(q))){
         const args=typedWeather(q);
@@ -384,7 +422,7 @@ const sttState=document.getElementById('sttState');
 function showStt(message){sttState.textContent='음성 인식 · '+message;}
 const localMic=mic.onclick, localEnd=endSession.onclick, localReset=document.getElementById('resetChat').onclick;
 function rtStop(msg='대화가 끝났수다. 다시 말하기를 눌러 줍서.'){
- showStt('마이크 꺼짐');const r=rt;rt=null;rtSerial++;if(r){for(const t of ['idle','limit','connectTimer','watchdog','reopen','drainCheck'])clearTimeout(r[t]);r.abort.abort();r.stream?.getTracks().forEach(t=>t.stop());r.remote?.getTracks().forEach(t=>t.stop());r.dc?.close();r.pc?.close();r.audio?.pause();if(r.audio)r.audio.srcObject=null;r.node?.disconnect();r.meter?.disconnect();}
+ stopSong();showStt('마이크 꺼짐');const r=rt;rt=null;rtSerial++;if(r){for(const t of ['idle','limit','connectTimer','watchdog','reopen','drainCheck'])clearTimeout(r[t]);r.abort.abort();r.stream?.getTracks().forEach(t=>t.stop());r.remote?.getTracks().forEach(t=>t.stop());r.dc?.close();r.pc?.close();r.audio?.pause();if(r.audio)r.audio.srcObject=null;r.node?.disconnect();r.meter?.disconnect();}
  analyser=null;finishVoice();face.classList.remove('thinking','rt-happy','rt-calm');lidBase=0;setLid(0);endSession.hidden=true;modeSelect.disabled=false;cloudVoice.disabled=false;micState('idle',msg);resetIdle();
 }
 function rtSend(r,event){if(rt===r&&r.dc?.readyState==='open')r.dc.send(JSON.stringify(event));}
@@ -418,6 +456,13 @@ function rtCaption(r,id,who,initial=''){
 function rtUser(r,id){return rtCaption(r,id,'me','음성 인식 중…');}
 function rtEmotion(text){face.classList.remove('rt-happy','rt-calm');if(/힘들|속상|괜찮|걱정|아프|안타깝/.test(text))face.classList.add('rt-calm');else if(/반갑|잘도|고맙|재미|허허|좋네|축하|하하/.test(text))face.classList.add('rt-happy');}
 async function rtTool(r,item){
+ if(item.name==='compose_song'){
+  let result='노래를 재생하지 못했수다.';
+  let box=null;
+  try{micStatus.textContent='창작 노래를 준비하고 있수다…';box=add('노래 준비 중…','bot');result=await playSong(JSON.parse(item.arguments),box,r.abort.signal);}
+  catch(err){if(box)box.remove();if(rt===r){stopSong();result='지금은 창작 노래를 재생하지 못했수다.';}}
+  rtSend(r,{type:'conversation.item.create',item:{type:'function_call_output',call_id:item.call_id,output:JSON.stringify({result})}});return;
+ }
  if(item.name==='web_lookup'){
   let data={result:'검색에 실패했수다. 확인되지 않은 정보는 답하지 마세요.',sources:[]};
   try{micStatus.textContent='인터넷에서 확인하고 있수다…';data=await askWeb(JSON.parse(item.arguments).query,r.abort.signal);

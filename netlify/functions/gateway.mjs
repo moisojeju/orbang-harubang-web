@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import sessionDefaults from './session.json' with { type: 'json' };
 import storeInfo from '../../public/store.json' with { type: 'json' };
 import { getWeather } from './weather.mjs';
+import { musicReady, composeSong } from './music.mjs';
 const {sources: publicSources, reviewed, ...publicFacts}=storeInfo;
 const json=(status, data, headers={})=>({statusCode:status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...headers},body:JSON.stringify(data)});
 const same=(a,b)=>{if(typeof a!=='string'||typeof b!=='string')return false;const aa=Buffer.from(a),bb=Buffer.from(b); return aa.length===bb.length&&timingSafeEqual(aa,bb)};
@@ -50,7 +51,7 @@ export async function handler(event){
  try{
   const h=event.headers||{}, method=event.httpMethod;
   const url=new URL(event.rawUrl), route=url.pathname.replace(/^\/\.netlify\/functions\/gateway/,'').replace(/^\/api/,'');
-  const allowed=new Set(['/auth','/realtime/status','/realtime/session','/web/search','/chat','/weather']);
+  const allowed=new Set(['/auth','/realtime/status','/realtime/session','/web/search','/chat','/weather','/music/compose']);
   if(!allowed.has(route))return json(404,{error:'요청 경로가 없습니다.'});
   const authed=authorized(h);
   if(route==='/realtime/status'&&method==='GET')return json(200,{configured:authed&&Boolean(process.env.OPENAI_API_KEY),authenticated:authed,ready:Boolean(process.env.OPENAI_API_KEY)&&access().length>=16});
@@ -66,7 +67,7 @@ export async function handler(event){
     try{return login(JSON.parse(raw));}catch{return json(400,{error:'입력 형식을 확인해 주세요.'});}
   }
   if(!authed)return json(401,{error:'먼저 접속 암호를 입력해 주세요.'});
-  if(route!=='/weather'&&!process.env.OPENAI_API_KEY)return json(503,{error:'서버에 OpenAI API 키가 설정되지 않았습니다.'});
+  if(!['/weather','/music/compose'].includes(route)&&!process.env.OPENAI_API_KEY)return json(503,{error:'서버에 OpenAI API 키가 설정되지 않았습니다.'});
   let response;
   if(route==='/realtime/session'){
     if(h['content-type']!=='application/sdp'||!/^v=0\r?\n/.test(raw))return json(400,{error:'음성 연결 데이터가 올바르지 않습니다.'});
@@ -75,6 +76,10 @@ export async function handler(event){
     const session=structuredClone(sessionDefaults);
     session.audio.output.voice=voice;
     session.instructions+='\n오르방봇 개발사 및 개발자의 공식 안내: '+publicFacts.developer+' 개발사·개발자 또는 누가 만들었는지 물으면 두 정보를 함께 답하고, 회사명과 이름은 바꾸지 않는다. 이 항목은 고정 안내이므로 검색하거나 다른 도구를 부르지 않아도 된다.';
+    if(!musicReady(process.env)){
+      session.tools=session.tools.filter(t=>t.name!=='compose_song');
+      session.instructions+='\n노래 생성은 아직 꺼져 있습니다. 노래를 실제로 재생했다고 말하지 말고, 원하면 짧은 창작 가사는 제공할 수 있다고 안내합니다.';
+    }
     if(h['x-orbang-purpose']==='read-text'){
       delete session.audio.input.transcription;
       session.audio.input.turn_detection=null;
@@ -90,6 +95,13 @@ export async function handler(event){
   let input;
   try{input=JSON.parse(raw);}catch{return json(400,{error:'질문 형식을 확인해 주세요.'});}
   if(route==='/weather')return json(200,await getWeather(input,process.env.OPENWEATHER_API_KEY));
+  if(route==='/music/compose'){
+    if(!musicReady(process.env))return json(503,{error:'노래 기능은 아직 활성화되지 않았습니다.',category:'music_disabled'});
+    if(!rate('music',ip,1,300000))return json(429,{error:'노래는 5분에 한 번 요청할 수 있어요.'});
+    const song=await composeSong(input,process.env.ELEVENLABS_MUSIC_API_KEY);
+    if(song.status!==200)return json(song.status,{error:song.status===400?'지원 언어와 주제를 확인해 주세요.':'지금 노래를 만들지 못했습니다.'});
+    return {statusCode:200,isBase64Encoded:true,headers:{'Content-Type':'audio/mpeg','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'},body:song.body};
+  }
   const query=route==='/web/search'?input?.query:input?.text;
   if(typeof query!=='string'||!query.trim()||query.length>300)return json(400,{error:'질문을 300자 이내로 입력해 주세요.'});
   const web=route==='/web/search';
