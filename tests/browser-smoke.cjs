@@ -25,6 +25,9 @@ const fixture=async (req,res)=>{
   const page=await browser.newPage();
   await page.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
   await page.goto(origin+'/');
+  assert.equal(await page.locator('#voiceBoost').inputValue(),'1.25');
+  await page.locator('#voiceBoost').selectOption('1.5');await page.reload();
+  assert.equal(await page.locator('#voiceBoost').inputValue(),'1.5');
   await page.getByText('🔒 내 기억·업무 요령',{exact:true}).click();
   await page.locator('#memoryId').fill('ci-test-profile');
   await page.locator('#memoryPass').fill('fixture-only-8472');

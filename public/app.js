@@ -160,7 +160,47 @@ function saveSettings(){document.getElementById('speedVal').textContent=Number(s
 [voicePick,speedPick,pitchPick].forEach(el=>el.addEventListener('input',saveSettings));saveSettings();
 const voiceStatus=document.getElementById('voiceStatus'), synth=window.speechSynthesis;
 function finishVoice(){face.classList.remove('talking');target=SHAPES.idle; if(resolvePlayback){const r=resolvePlayback;resolvePlayback=null;r();}}
-function stopVoice(){stopSong();stopSharedVoice();voiceGeneration++;if(synth)synth.cancel();if(source){try{source.stop();}catch(e){} source=null;} analyser=null;finishVoice();}
+function stopVoice(){stopSong();stopSharedVoice();for(const out of voiceOutputs)adjustVoiceOutput(out);voiceGeneration++;if(synth)synth.cancel();if(source){try{source.stop();}catch(e){} source=null;} analyser=null;finishVoice();}
+
+const voiceBoost=document.getElementById('voiceBoost');
+const voiceOutputs=new Set();
+try{const saved=localStorage.getItem('orbang-speaker-level');if(['1','1.25','1.5'].includes(saved))voiceBoost.value=saved;}catch{}
+function gainChoice(){const n=Number(voiceBoost.value);return [1,1.25,1.5].includes(n)?n:1.25;}
+function adjustVoiceOutput(out){
+ if(!out)return;
+ const at=audioContext.currentTime;
+ const value=out.blocked||!soundEnabled?0:gainChoice();
+ out.gain.gain.cancelScheduledValues(at);
+ out.gain.gain.setTargetAtTime(value,at,.018);
+}
+voiceBoost.addEventListener('change',()=>{
+ try{localStorage.setItem('orbang-speaker-level',String(gainChoice()));}catch{}
+ for(const out of voiceOutputs)adjustVoiceOutput(out);
+});
+function attachVoiceOutput(owner,from,element,streamPlayback=true){
+ if(!audioContext||audioContext.state!=='running'||!from)return;
+ let gain,limiter;
+ try{
+  gain=audioContext.createGain();limiter=audioContext.createDynamicsCompressor();
+  limiter.threshold.value=-9;limiter.knee.value=10;limiter.ratio.value=8;
+  limiter.attack.value=.004;limiter.release.value=.22;
+  gain.gain.value=soundEnabled?gainChoice():0;
+  from.connect(gain);gain.connect(limiter);limiter.connect(audioContext.destination);
+  owner.output={gain,limiter,from,blocked:false};voiceOutputs.add(owner.output);
+  if(streamPlayback)element.muted=true; // avoid playing the remote stream twice
+ }catch{try{if(gain)from.disconnect(gain);gain?.disconnect();limiter?.disconnect();}catch{}}
+}
+function dropVoiceOutput(owner){
+ const out=owner?.output;if(!out)return;
+ voiceOutputs.delete(out);try{out.from.disconnect(out.gain);out.gain.disconnect();out.limiter.disconnect();}catch{}
+ owner.output=null;
+}
+function blockVoiceOutput(owner,block){
+ if(owner.output){
+  owner.output.blocked=block;adjustVoiceOutput(owner.output);
+ }else if(owner.audio){owner.audio.muted=block;}
+}
+
 function unlockVoice(){unlocked=true;try{audioContext ||= new (window.AudioContext||window.webkitAudioContext)();audioContext.resume().catch(()=>{});}catch(e){} if(synth)synth.resume();}
 async function speak(text){
  const ttsStart=perfNow();
@@ -182,11 +222,23 @@ document.getElementById('speakerTest').onclick=async()=>{try{stopVoice();unlockV
 async function checkServer(){if(location.protocol==='file:'){voiceStatus.textContent='HTML 단독 실행 중 · START_WINDOWS.bat 또는 start.sh 실행 후 localhost:8080 접속 필요';return;}try{const r=await fetch('/api/status');const d=await r.json();voiceStatus.textContent=d.message;}catch(e){voiceStatus.textContent='V2.5.3 UI 서버 연결 실패 · 기존 서버 종료 후 start.sh 실행';}}
 document.getElementById('voiceStatus').textContent='웹판 · 말하기에서 OpenAI 실시간 음성을 사용합니다.';
 document.getElementById('voiceTest').onclick=async()=>{if(busy)return; previewMode=false; soundEnabled=true;document.getElementById('mute').textContent='소리 끄기';unlockVoice();resetIdle();await say('혼저옵서예! 제주 모이소에 잘도 오셨수다. 나는 오르방이우다. 편하게 물어봅서예!',add('', 'bot'));resetIdle();};
-document.getElementById('mute').onclick=()=>{soundEnabled=!soundEnabled;document.getElementById('mute').textContent=soundEnabled?'소리 끄기':'소리 켜기';if(!soundEnabled){stopVoice();voiceStatus.textContent='소리 꺼짐';}else{unlockVoice();voiceStatus.textContent='소리 켜짐';}};
+document.getElementById('mute').onclick=()=>{soundEnabled=!soundEnabled;document.getElementById('mute').textContent=soundEnabled?'소리 끄기':'소리 켜기';if(!soundEnabled){stopVoice();voiceStatus.textContent='소리 꺼짐';}else{unlockVoice();for(const out of voiceOutputs)adjustVoiceOutput(out);voiceStatus.textContent='소리 켜짐';}};
 document.addEventListener('pointerdown',unlockVoice);document.addEventListener('keydown',unlockVoice);
 function voiceChunks(text){const chunks=[];let rest=text.trim();while(rest.length>350){let cut=Math.max(rest.lastIndexOf('. ',349),rest.lastIndexOf('! ',349),rest.lastIndexOf('? ',349),rest.lastIndexOf('\n',349));if(cut<80)cut=rest.lastIndexOf(' ',349);if(cut<1)cut=349;chunks.push(rest.slice(0,cut+1).trim());rest=rest.slice(cut+1).trim();}if(rest)chunks.push(rest);return chunks;}
 let sharedPlayback=null,replayURL=null,replayEpoch=0;
 const replayRow=document.getElementById('textVoiceReplay'),replayClip=document.getElementById('textVoiceClip');
+let replayOutput=null;
+replayClip.addEventListener('play',()=>{
+ if(!soundEnabled){replayClip.pause();return;}
+ if(replayOutput?.output){adjustVoiceOutput(replayOutput.output);return;}
+ if(!audioContext||audioContext.state!=='running')return;
+ try{
+  const node=audioContext.createMediaElementSource(replayClip);
+  replayOutput={node};
+  attachVoiceOutput(replayOutput,node,replayClip,false);
+  if(!replayOutput.output)node.connect(audioContext.destination);
+ }catch{}
+});
 function clearReplay(){replayEpoch++;replayClip.pause();replayClip.removeAttribute('src');replayClip.load();replayRow.hidden=true;if(replayURL){URL.revokeObjectURL(replayURL);replayURL=null;}}
 window.addEventListener('pagehide',()=>{stopSharedVoice();clearReplay();});
 function stopSharedVoice(){if(sharedPlayback)sharedPlayback.finish();if(!replayClip.paused)replayClip.pause();}
@@ -203,7 +255,7 @@ async function sharedVoice(text){
   p.finish=(error)=>{
    if(p.finished)return;p.finished=true;clearTimeout(p.timer);clearTimeout(p.tail);clearInterval(p.levelTimer);p.abort.abort();
    try{if(p.rec?.state==='recording')p.rec.stop();}catch{}
-   try{p.audio?.pause();if(p.audio)p.audio.srcObject=null;p.node?.disconnect();p.meter?.disconnect();p.silent?.disconnect();p.dc?.close();p.pc.close();}catch{}
+   dropVoiceOutput(p);try{p.audio?.pause();if(p.audio)p.audio.srcObject=null;p.node?.disconnect();p.meter?.disconnect();p.silent?.disconnect();p.dc?.close();p.pc.close();}catch{}
    if(sharedPlayback===p){sharedPlayback=null;analyser=null;finishVoice();}
    error?reject(error):resolve();
   };
@@ -220,7 +272,7 @@ async function sharedVoice(text){
      p.node=audioContext.createMediaStreamSource(media);
      const meter=audioContext.createAnalyser();meter.fftSize=1024;
      const silent=audioContext.createGain();silent.gain.value=0;
-     p.node.connect(meter);meter.connect(silent);silent.connect(audioContext.destination);
+     p.node.connect(meter);meter.connect(silent);silent.connect(audioContext.destination);attachVoiceOutput(p,p.node,p.audio);
      p.silent=silent;p.meter=meter;analyser=meter;samples=new Float32Array(meter.fftSize);
      const buf=new Float32Array(meter.fftSize);p.levelTimer=setInterval(()=>{meter.getFloatTimeDomainData(buf);if(buf.some(x=>Math.abs(x)>0.008))p.heard=true;},55);
    }catch{}
@@ -428,7 +480,7 @@ const sttState=document.getElementById('sttState');
 function showStt(message){sttState.textContent='음성 인식 · '+message;}
 const localMic=mic.onclick, localEnd=endSession.onclick, localReset=document.getElementById('resetChat').onclick;
 function rtStop(msg='대화가 끝났수다. 다시 말하기를 눌러 줍서.'){
- stopSong();cutAnswer.hidden=true;showStt('마이크 꺼짐');const r=rt;rt=null;rtSerial++;if(r){for(const t of ['idle','limit','connectTimer','watchdog','reopen','drainCheck','cutTimer'])clearTimeout(r[t]);r.abort.abort();r.stream?.getTracks().forEach(t=>t.stop());r.remote?.getTracks().forEach(t=>t.stop());r.dc?.close();r.pc?.close();r.audio?.pause();if(r.audio)r.audio.srcObject=null;r.node?.disconnect();r.meter?.disconnect();}
+ stopSong();cutAnswer.hidden=true;showStt('마이크 꺼짐');const r=rt;rt=null;rtSerial++;if(r){for(const t of ['idle','limit','connectTimer','watchdog','reopen','drainCheck','cutTimer'])clearTimeout(r[t]);r.abort.abort();dropVoiceOutput(r);r.stream?.getTracks().forEach(t=>t.stop());r.remote?.getTracks().forEach(t=>t.stop());r.dc?.close();r.pc?.close();r.audio?.pause();if(r.audio)r.audio.srcObject=null;r.node?.disconnect();r.meter?.disconnect();}
  analyser=null;finishVoice();face.classList.remove('thinking','rt-happy','rt-calm');lidBase=0;setLid(0);endSession.hidden=true;modeSelect.disabled=false;cloudVoice.disabled=false;micState('idle',msg);resetIdle();
 }
 function rtSend(r,event){if(rt===r&&r.dc?.readyState==='open')r.dc.send(JSON.stringify(event));}
@@ -476,11 +528,11 @@ function cutRealtimeAnswer(){
  for(const id of r.responses.keys())r.cutResponses.add(id);
  r.phase='interrupting';r.cutUntil=performance.now()+650;r.cutSeq=(r.cutSeq||0)+1;
  for(const t of ['idle','watchdog','reopen','drainCheck'])clearTimeout(r[t]);
- cutAnswer.hidden=true;rtMic(r,false);if(r.audio)r.audio.muted=true;r.awaitingResponse=false;
+ cutAnswer.hidden=true;rtMic(r,false);blockVoiceOutput(r,true);r.awaitingResponse=false;
  if(needCancel)rtSend(r,{type:'response.cancel',event_id:'cancel_ui_'+r.id+'_'+r.cutSeq});
  rtSend(r,{type:'output_audio_buffer.clear',event_id:'clear_ui_'+r.id+'_'+r.cutSeq});
  micStatus.textContent='답변을 멈췄수다. 다시 들을게요.';
- r.cutTimer=setTimeout(()=>{if(rt!==r)return;if(r.audio)r.audio.muted=false;readyToHear(r);},650);
+ r.cutTimer=setTimeout(()=>{if(rt!==r)return;blockVoiceOutput(r,false);readyToHear(r);},650);
 }
 cutAnswer.onclick=cutRealtimeAnswer;
 function rtCaption(r,id,who,initial=''){
@@ -564,7 +616,7 @@ async function rtStart(){
  const health=await fetch('/api/realtime/status',{signal:r.abort.signal});const readiness=await health.json();if(!readiness.ready)throw Error('서버에서 API 키와 접속 암호를 설정해 줍서.');if(!readiness.authenticated){document.getElementById('accessDialog').showModal();throw Error('접속 암호를 입력하고 다시 말하기를 눌러 줍서.');}
  const acquired=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});if(rt!==r){acquired.getTracks().forEach(t=>t.stop());return;}r.stream=acquired;rtMic(r,false);
  r.pc=new RTCPeerConnection();r.audio=new Audio();r.audio.autoplay=true;
- r.pc.ontrack=async ev=>{if(rt!==r)return;r.remote=ev.streams[0]||new MediaStream([ev.track]);r.audio.srcObject=r.remote;try{await r.audio.play();await audioContext.resume();if(rt!==r)return;r.node=audioContext.createMediaStreamSource(r.remote);r.meter=audioContext.createAnalyser();r.meter.fftSize=1024;r.node.connect(r.meter);analyser=r.meter;samples=new Float32Array(1024);}catch(err){if(rt===r)rtStop('오디오 재생 실패: '+err.message);}};
+ r.pc.ontrack=async ev=>{if(rt!==r)return;r.remote=ev.streams[0]||new MediaStream([ev.track]);r.audio.srcObject=r.remote;try{await r.audio.play();await audioContext.resume();if(rt!==r)return;r.node=audioContext.createMediaStreamSource(r.remote);r.meter=audioContext.createAnalyser();r.meter.fftSize=1024;r.node.connect(r.meter);attachVoiceOutput(r,r.node,r.audio);analyser=r.meter;samples=new Float32Array(1024);}catch(err){if(rt===r)rtStop('오디오 재생 실패: '+err.message);}};
  r.pc.onconnectionstatechange=()=>{if(rt===r&&['failed','closed'].includes(r.pc.connectionState))rtStop('연결이 끊겼수다. 다시 연결해 줍서.');};
  for(const t of r.stream.getTracks())r.pc.addTrack(t,r.stream);
  r.dc=r.pc.createDataChannel('oai-events');r.dc.onmessage=ev=>{try{rtEvent(r,JSON.parse(ev.data)).catch(()=>{if(rt===r)rtStop('실시간 이벤트 처리 오류');});}catch(e){}};
