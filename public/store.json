@@ -1,1 +1,21 @@
-{"intro":"혼저옵서예! 제주 모이소에 잘도 오셨수다. 나는 오르방이우다.","hours":"","location":"","products":"","recommendation":""}
+{
+  "reviewed": "2026-12-14",
+  "intro": "제주 모이소는 제주 작가들의 작품과 제주 여행 기념품을 만날 수 있는 제주시 연동 소품샵이우다.",
+  "hours": "월요일부터 토요일까지 오전 10시부터 오후 8시까지 열고, 일요일은 쉬어요. 공휴일이나 임시 변경은 방문 전에 공식 사이트나 매장에 확인해 줍서.",
+  "location": "제주특별자치도 제주시 신광로8길 14, 송네하우스 2층이우다.",
+  "contact": "모이소 매장 대표 전화는 064-745-6454예요.",
+  "products": "탐나는친구들 제주 캐릭터 문구·소품, 애기감귤·애기동백 핸드크림 등 제주 선물과 로컬 작가 상품을 살펴볼 수 있어요. 판매 여부·가격·재고는 상품 페이지나 매장에 확인해 줍서.",
+  "recommendation": "제주 기념 선물로는 탐나는친구들 문구나 캐릭터 소품을, 실용적인 선물로는 핸드크림을 살펴보면 좋수다.",
+  "orbang": "오르방봇은 제주 모이소 안내를 돕는 돌하르방 AI 캐릭터예요. 주식회사 오르방에 대한 문의와 캐릭터 소개는 구분합니다. 주식회사 오르방의 공개 도매 상품은 도매꾹 공급사 juorbang의 공개 상품 페이지에서 확인할 수 있어요.",
+  "brand": "탐나는친구들은 제주를 모티브로 한 캐릭터·문구 상품 브랜드로, 제주 모이소 자사몰에 제품이 소개돼 있어요.",
+  "sources": {
+    "intro": "https://jejumoiso.com/About",
+    "hours": "https://jejumoiso.com/About",
+    "location": "https://jejumoiso.com/About",
+    "contact": "https://jejumoiso.com/About",
+    "products": "https://jejumoiso.com/shop",
+    "recommendation": "https://jejumoiso.com/shop",
+    "orbang": "https://www.domeggook.com/66904547",
+    "brand": "https://jejumoiso.com/shop_view/?idx=73"
+  }
+}
