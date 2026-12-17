@@ -2,7 +2,6 @@ import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto';
 import sessionDefaults from './session.json' with { type: 'json' };
 import storeInfo from '../../public/store.json' with { type: 'json' };
 import { getWeather } from './weather.mjs';
-import { connectLambda } from '@netlify/blobs';
 import { lookup } from '../lib/moiso-live.mjs';
 import { pointsBack, photoIntent, productIntent } from '../lib/moiso-catalog.mjs';
 import {consume,grouping} from '../lib/public-quota.mjs';
@@ -75,7 +74,7 @@ function unpack(obj){
   }
   return {result:bits.join(' ').trim().slice(0,4000),sources:[...sources.values()].slice(0,5)};
 }
-export async function handler(event){
+async function handle(event){
  try{
   const h=event.headers||{}, method=event.httpMethod;
   const url=new URL(event.rawUrl), route=url.pathname.replace(/^\/\.netlify\/functions\/gateway/,'').replace(/^\/api/,'');
@@ -85,7 +84,7 @@ export async function handler(event){
   if(route==='/realtime/status'&&method==='GET')return json(200,{configured:(authed||publicAccess())&&Boolean(process.env.OPENAI_API_KEY),authenticated:authed||publicAccess(),public:publicAccess(),ready:Boolean(process.env.OPENAI_API_KEY)&&(publicAccess()||access().length>=16)});
   if(method!=='POST')return json(405,{error:'허용하지 않는 방식입니다.'});
   if(h.origin!==url.origin)return json(403,{error:'같은 사이트에서만 요청할 수 있습니다.'});
-  const ip=h['x-nf-client-connection-ip']||'unknown';
+  const ip=event.clientIp||'unknown';
   if(typeof event.body!=='string'||event.body.length>90000)return json(413,{error:'요청 크기 제한을 초과했습니다.'});
   const raw=event.isBase64Encoded?Buffer.from(event.body,'base64').toString('utf8'):event.body;
   if(Buffer.byteLength(raw)>65536)return json(413,{error:'요청 크기 초과'});
@@ -99,10 +98,12 @@ export async function handler(event){
    const group=grouping(route,h['x-orbang-purpose']);
    if(!rate('public-'+group,ip,group==='catalog'?12:6,60000))return json(429,{error:'잠시 후 다시 이용해 줍서.'});
    let result;
-   try{if(event.blobs)connectLambda(event);result=await consume(group,ip,access()||process.env.OPENAI_API_KEY);}catch{result='unavailable';}
+   try{result=await consume(group,ip,access()||process.env.OPENAI_API_KEY);}catch(error){
+    console.warn('orbang_quota_unavailable',{group,error:typeof error?.name==='string'?error.name:'Error'});result='unavailable';
+   }
    if(result==='limit')return json(429,{error:'오늘 공개 이용 한도에 도달했수다. 내일 다시 이용해 줍서.'});
    if(result!=='ok')return json(503,{error:'공개 이용 한도를 확인하지 못했수다. 잠시 뒤 다시 이용해 줍서.'});
-  }else if(event.blobs){try{connectLambda(event);}catch{}}
+  }
   if(!['/weather','/moiso/catalog'].includes(route)&&!process.env.OPENAI_API_KEY)return json(503,{error:'서버에 OpenAI API 키가 설정되지 않았습니다.'});
   let response;
   if(route==='/realtime/session'){
@@ -173,4 +174,25 @@ export async function handler(event){
   if(!d.result||(web&&(!d.sources.length||!result.output?.some(x=>x.type==='web_search_call'&&x.status==='completed'))))return json(502,{error:'확인된 답변이나 검색 출처를 받지 못했습니다.',category:'no_verified_sources'});
   return json(200,web?d:{reply:d.result,...(catalogData?{products:catalogData.products,sources:catalogData.products.map(p=>({url:p.url,title:p.name}))}:{})});
  }catch(e){return json(502,{error:e?.name==='TimeoutError'?'응답 시간이 초과되었습니다.':'연결을 처리하지 못했습니다.'});}
+}
+
+
+export default async function gateway(request, context){
+ let body='';
+ if(request.body){
+  const claimed=Number(request.headers.get('content-length')||0);
+  if(claimed>65536)return new Response(JSON.stringify({error:'요청 크기 초과'}),{status:413,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
+  const reader=request.body.getReader(), chunks=[];let length=0;
+  try{
+   for(;;){
+    const {value,done}=await reader.read();if(done)break;
+    length+=value.byteLength;
+    if(length>65536)return new Response(JSON.stringify({error:'요청 크기 초과'}),{status:413,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
+    chunks.push(value);
+   }
+  }finally{await reader.cancel().catch(()=>{});}
+  body=Buffer.concat(chunks).toString('utf8');
+ }
+ const result=await handle({headers:Object.fromEntries(request.headers),httpMethod:request.method,rawUrl:request.url,clientIp:context?.ip,body,isBase64Encoded:false});
+ return new Response(result.body,{status:result.statusCode,headers:result.headers});
 }
