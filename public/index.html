@@ -134,6 +134,7 @@ body{font-family:"Noto Sans KR","Malgun Gothic",sans-serif} .app{grid-template-c
 .memory-fields input,.memory-fields textarea,.memory-fields select{box-sizing:border-box;width:100%;font:inherit;padding:7px;color:inherit;background:#151d2e;border:1px solid #566585;border-radius:6px}
 .memory-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.memory-card pre{white-space:pre-wrap;font-size:.85rem}
 </style><link rel="stylesheet" href="/web.css?v=stt2">
+<link rel="stylesheet" href="/avatar3d/view.css">
 </head>
 <body>
 <div class="app">
@@ -197,9 +198,12 @@ body{font-family:"Noto Sans KR","Malgun Gothic",sans-serif} .app{grid-template-c
         <!-- 콧수염 -->
         <path d="M90 156 Q80 150 70 156 Q62 162 58 156 Q60 166 72 165 Q84 164 90 160 Q96 164 108 165 Q120 166 122 156 Q118 162 110 156 Q100 150 90 156 Z" fill="#141312"/>
       </svg>
+      <div id="avatar3d" hidden data-state="classic"></div>
     </div>
     <div class="name">오르방 봇</div>
     <div class="store">제주 모이소</div>
+    <div class="avatar3d-controls"><button id="avatar3dToggle" type="button" aria-pressed="false" hidden>3D 하르방 보기</button><button id="avatar3dAngle" type="button" aria-pressed="false" hidden>비스듬히 보기</button></div>
+    <small id="avatar3dStatus" role="status"></small>
     <div class="status" id="status" role="status"></div>
     <div class="brand-caption">제주 모이소 AI 안내 친구</div>
     <details class="settings" hidden><summary>⚙ 음성 설정 및 진단</summary><div class="settings-panel"><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button id="previewVoice" style="padding:10px;border:0;border-radius:9px">브라우저 음성 테스트</button><button id="sampleTest" style="padding:10px;border:0;border-radius:9px">저장된 AI 음성 듣기</button><button id="speakerTest" style="padding:10px;border:0;border-radius:9px">스피커 확인음</button><button id="voiceTest" style="padding:10px;border:0;border-radius:9px;cursor:pointer">🔊 소리 테스트</button><button id="mute" style="padding:10px;border:0;border-radius:9px;cursor:pointer">소리 끄기</button></div><div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;font-size:14px"><label>남성 음성 <select id="voicePick"><option>M1</option><option>M2</option><option selected>M3</option><option>M4</option><option>M5</option></select></label><label>속도 <input id="speedPick" type="range" min="0.7" max="1.5" step="0.05" value="1" style="width:85px"><output id="speedVal">1.00</output></label><label>높이 <input id="pitchPick" type="range" min="-6" max="6" step="1" value="-2" style="width:85px"><output id="pitchVal">-2</output></label></div><div id="warmInfo" style="font-size:12px;text-align:center">엔진 준비 상태 확인</div><div id="perfInfo" style="font-size:12px;text-align:center" aria-live="polite"></div><div id="voiceStatus" style="font-size:12px;text-align:center" role="status">V2.5.3 UI · Supertonic 3 로컬 남성 음성 · 소리 테스트를 눌러 봅서</div>
@@ -250,4 +254,5 @@ body{font-family:"Noto Sans KR","Malgun Gothic",sans-serif} .app{grid-template-c
 </div>
 
 <div class="access-bar"><button id="accessOpen" type="button">접속 암호 입력</button><span id="accessHelp">음성·검색은 접속 권한이 필요합니다.</span><a href="http://127.0.0.1:8080/" target="_blank" rel="noopener noreferrer">이 PC의 로컬 음성 인식 열기</a></div><dialog id="accessDialog"><form id="accessForm"><h2>오르방 접속</h2><label for="accessCode">접속 암호</label><input id="accessCode" type="password" autocomplete="current-password" maxlength="160" required><p id="accessStatus" role="status"></p><button type="submit">접속</button> <button type="button" id="accessCancel">닫기</button></form></dialog><script src="/memory.js?v=1"></script><script src="/realtime-turn.js?v=1"></script><script src="/app.js?v=voice-turn-volume1"></script>
+<script type="module" src="/avatar3d/view.js"></script>
 </body></html>

@@ -123,6 +123,7 @@ function uPath(rx, d, y0) {          // 위가 평평하고 아래가 둥근 U�
 function frame() {
   if(analyser && samples){analyser.getFloatTimeDomainData(samples);let sum=0;for(const v of samples)sum+=v*v;const rms=Math.sqrt(sum/samples.length);target={rx:10+Math.min(4,rms*30),d:2+Math.min(32,rms*240)};} 
   for (const k of ['rx','d']) cur[k] += (target[k] - cur[k]) * .45;
+  if (face.classList.contains('avatar3d-active')) window.orbangAvatarFrame = {mouth:Math.min(1,Math.max(0,(cur.d-2)/32))};
   mOut.setAttribute('d', uPath(cur.rx, cur.d, MY));
   mIn.setAttribute('d', uPath(cur.rx * .62, cur.d * .55, MY));          // 안쪽 그늘
   mShine.setAttribute('cx', MX + cur.rx * .45);

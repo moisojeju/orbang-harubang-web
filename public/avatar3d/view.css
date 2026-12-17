@@ -1,0 +1,10 @@
+#face{position:relative}
+#avatar3d{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#avatar3d canvas{display:block;width:100%;height:100%}
+#face.avatar3d-active>svg{visibility:hidden}
+#avatar3dToggle,#avatar3dAngle{border:1px solid #a69d8a;background:#fffaf0;color:#25463c;padding:.4em .8em;border-radius:.7em;font-size:clamp(.68rem,1.4vw,.87rem);line-height:1.2;cursor:pointer}
+#avatar3dStatus:empty{display:none}
+#avatar3dStatus{font-size:.72rem;color:#534d42;text-align:center}
+
+.avatar3d-controls{display:flex;gap:.35em;justify-content:center;flex-wrap:wrap}
+.avatar3d-controls:has(>button[hidden]+button[hidden]){display:none}
