@@ -8,7 +8,8 @@ const angle = document.querySelector('#avatar3dAngle');
 const message = document.querySelector('#avatar3dStatus');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let side=false, center, scene, renderer, model, camera, controls, frameId=0, epoch=0, level=0, resize, rafMs=0, wanted=false;
-const yAxis=new THREE.Vector3(0,1,0), xAxis=new THREE.Vector3(1,0,0), zAxis=new THREE.Vector3(0,0,1);
+const zAxis=new THREE.Vector3(0,0,1), glanceDelta=new THREE.Vector3();
+let eyes=null;
 const prefKey='orbang-avatar-style-v1';
 function savedClassic(){try{return localStorage.getItem(prefKey)==='classic';}catch{return false;}}
 function saveStyle(style){try{localStorage.setItem(prefKey,style);}catch{}}
@@ -20,11 +21,54 @@ function disposeObject(obj) {
 }
 function restore(hint='') {
   wanted=false;side=false;++epoch;if(frameId)cancelAnimationFrame(frameId);frameId=0;resize?.disconnect();
-  const old=renderer;renderer=null;old?.dispose();disposeObject(model);model=null;scene=null;controls=null;camera=null;
+  const old=renderer;renderer=null;old?.dispose();disposeObject(model);model=null;scene=null;controls=null;eyes=null;camera=null;
   box.replaceChildren();updateUI(false,hint);toggle.disabled=false;box.dataset.state='classic';
 }
 function changePose(id,axis,value){
  const p=controls[id];p.node.quaternion.copy(p.q).multiply(new THREE.Quaternion().setFromAxisAngle(axis,value));
+}
+// Pupil meshes are separate from the whites; move the pupils on the front of
+// each eyeball, rather than rolling the eye bones around their own axes.
+const easy=t=>t*t*(3-2*t);
+const blinkInterval=speaking=>(speaking?2.35:3.55)+Math.random()*(speaking?1.65:2.05);
+const gazeSteps=[[0,0],[-.021,.006],[.026,-.008],[.012,.018],[-.028,-.011],[.021,.008],[-.013,.012]];
+function eyeParts(rig,white){
+ const pupil=rig.children.find(child=>child.isMesh);
+ if(!pupil||!white?.isMesh)return null;
+ const neutral=pupil.position.clone(), orientation=rig.quaternion.clone().invert();
+ return {pupil,white,neutral,orientation,whiteScale:white.scale.clone(),pupilScale:pupil.scale.clone()};
+}
+function drawEyes(s,speaking,thinking,m){
+ if(!eyes)return;
+ if(!m){
+  eyes.next=0;eyes.blinkAt=-1;eyes.gazeAt=0;eyes.speaking=false;
+  for(const eye of eyes.pairs){eye.pupil.position.copy(eye.neutral);eye.pupil.scale.copy(eye.pupilScale);eye.white.scale.copy(eye.whiteScale);}
+  box.dataset.blink='0.000';box.dataset.gaze='0.000,0.000';return;
+ }
+ if(!eyes.next||s-eyes.next>1.5){eyes.next=s+blinkInterval(speaking);eyes.blinkAt=-1;}
+ if(speaking&&!eyes.speaking&&s-eyes.blinkAt>.72)eyes.next=Math.min(eyes.next,s+.57+Math.random()*.24);
+ eyes.speaking=speaking;
+ if(s>=eyes.next){eyes.blinkAt=s;eyes.next=s+blinkInterval(speaking);}
+ const bt=s-eyes.blinkAt;
+ const closure=bt>=0&&bt<.188?(bt<.073?easy(bt/.073):1-easy((bt-.073)/.115)):0;
+ if(!eyes.gazeAt){eyes.gazeAt=s;eyes.holdUntil=s+.4;eyes.from=[0,0];eyes.to=[0,0];}
+ if(eyes.thinking!==thinking||s>=eyes.holdUntil){
+  eyes.from=eyes.current;eyes.gazeAt=s;eyes.thinking=thinking;
+  const next=gazeSteps[++eyes.step%gazeSteps.length], strength=speaking?1:.68;
+  eyes.to=thinking?[.023,.017]:[next[0]*strength,next[1]*strength];
+  eyes.holdUntil=s+.8+Math.random()*.85;
+ }
+ const g=easy(Math.min(1,Math.max(0,(s-eyes.gazeAt)/.205)));
+ const gx=eyes.from[0]+(eyes.to[0]-eyes.from[0])*g,gy=eyes.from[1]+(eyes.to[1]-eyes.from[1])*g;
+ eyes.current=[gx,gy];
+ const open=1-.93*closure;
+ for(const eye of eyes.pairs){
+  eye.white.scale.copy(eye.whiteScale);eye.white.scale.y*=open;
+  eye.pupil.scale.copy(eye.pupilScale);eye.pupil.scale.y*=open;
+  glanceDelta.set(gx,(gy-.008)*open+.008,-2.6*(gx*gx+gy*gy)).applyQuaternion(eye.orientation);
+  eye.pupil.position.copy(eye.neutral).add(glanceDelta);
+ }
+ box.dataset.blink=closure.toFixed(3);box.dataset.gaze=gx.toFixed(3)+','+gy.toFixed(3);
 }
 function draw(t){
  if(!wanted||!renderer||!controls)return;
@@ -37,10 +81,7 @@ function draw(t){
  const lift=(state?(.13*Math.sin(s*7.7)+.08*level):.027*Math.sin(s*1.55))*m;
  changePose('arm',zAxis,lift);changePose('wrist',zAxis,lift*(state?1.35:.9));
  controls.jaw.node.scale.copy(controls.jaw.scale);controls.jaw.node.scale.z*=.32+.68*level;
- const glance=(face.classList.contains('thinking')?.10:.085*Math.sin(s*(state?2.5:1.3)))*m;
- changePose('eyeL',zAxis,glance);changePose('eyeR',zAxis,glance);
- const pitch=(face.classList.contains('thinking')?.12:.045*Math.sin(s*1.9))*m;
- controls.eyeL.node.rotateOnAxis(xAxis,pitch);controls.eyeR.node.rotateOnAxis(xAxis,pitch);
+ drawEyes(s,state,face.classList.contains('thinking'),m);
  try{renderer.render(scene,camera);box.dataset.speaking=String(state);box.dataset.mouth=level.toFixed(3);}
  catch{restore('3D 표시 문제로 기존 캐릭터로 돌아왔어요.');}
 }
@@ -66,6 +107,9 @@ async function enable(){
    const node=model.getObjectByName(name) || model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name));if(!node)throw Error('Avatar joint missing: '+name);
    controls[id]={node,q:node.quaternion.clone(),scale:node.scale.clone()};
   }
+  const find=name=>model.getObjectByName(name)||model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name));
+  const pairs=[eyeParts(controls.eyeL.node,find('눈 흰자')),eyeParts(controls.eyeR.node,find('눈 흰자.001'))];
+  eyes=pairs.every(Boolean)?{pairs,next:0,blinkAt:-1,gazeAt:0,holdUntil:0,speaking:false,thinking:false,step:0,current:[0,0]}:null;
   scene=new THREE.Scene();scene.add(model,new THREE.HemisphereLight(0xfff4df,0x645a4e,2.15));
   const key=new THREE.DirectionalLight(0xffe6c2,2.5);key.position.set(-3,5,6);scene.add(key);
   const rim=new THREE.DirectionalLight(0xdce8ff,1.1);rim.position.set(4,3,-4);scene.add(rim);
