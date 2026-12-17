@@ -16,7 +16,9 @@
     "products": "https://jejumoiso.com/shop",
     "recommendation": "https://jejumoiso.com/shop",
     "orbang": "https://www.domeggook.com/66904547",
-    "brand": "https://jejumoiso.com/shop_view/?idx=73"
+    "brand": "https://jejumoiso.com/shop_view/?idx=73",
+    "parking": "https://statnorth.kr/parking/405-2-001403"
   },
-  "developer": "오르방봇은 주식회사 오르방에서 개발했고, 개발자는 송현철입니다. 제주 모이소는 오르방봇이 안내하는 매장입니다."
+  "developer": "오르방봇은 주식회사 오르방에서 개발했고, 개발자는 송현철입니다. 제주 모이소는 오르방봇이 안내하는 매장입니다.",
+  "parking": "모이소 근처 무료 공영주차장은 제주시 연동 262-63이우다. 내비에 이 주소를 입력해 줍서. 주차면 8개이고 빈자리는 현장에서 확인해야 해요."
 }
