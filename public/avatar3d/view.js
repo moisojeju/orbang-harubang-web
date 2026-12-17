@@ -56,6 +56,12 @@ async function enable(){
   const gltf=await new GLTFLoader().loadAsync(new URL('./harubang.glb',import.meta.url).href);
   if(token!==epoch){disposeObject(gltf.scene);return;}
   model=gltf.scene;controls={};
+  // The Blender mesh was posed with a two-degree lean; keep the torso upright in both camera views.
+  const bodyName='하르방 몸체';
+  const body=model.getObjectByName(bodyName)||model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(bodyName));
+  if(!body)throw Error('Avatar torso missing');
+  body.quaternion.identity();
+
   for(const [id,name] of Object.entries(parts)){
    const node=model.getObjectByName(name) || model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name));if(!node)throw Error('Avatar joint missing: '+name);
    controls[id]={node,q:node.quaternion.clone(),scale:node.scale.clone()};
