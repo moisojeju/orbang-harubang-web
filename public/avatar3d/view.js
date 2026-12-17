@@ -9,7 +9,7 @@ const message = document.querySelector('#avatar3dStatus');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let side=false, center, scene, renderer, model, camera, controls, frameId=0, epoch=0, level=0, resize, rafMs=0, wanted=false;
 const zAxis=new THREE.Vector3(0,0,1), glanceDelta=new THREE.Vector3();
-let eyes=null;
+let eyes=null, moustache=null, moustacheLevel=0;
 const prefKey='orbang-avatar-style-v1';
 function savedClassic(){try{return localStorage.getItem(prefKey)==='classic';}catch{return false;}}
 function saveStyle(style){try{localStorage.setItem(prefKey,style);}catch{}}
@@ -21,7 +21,7 @@ function disposeObject(obj) {
 }
 function restore(hint='') {
   wanted=false;side=false;++epoch;if(frameId)cancelAnimationFrame(frameId);frameId=0;resize?.disconnect();
-  const old=renderer;renderer=null;old?.dispose();disposeObject(model);model=null;scene=null;controls=null;eyes=null;camera=null;
+  const old=renderer;renderer=null;old?.dispose();disposeObject(model);model=null;scene=null;controls=null;eyes=null;moustache=null;moustacheLevel=0;camera=null;
   box.replaceChildren();updateUI(false,hint);toggle.disabled=false;box.dataset.state='classic';
 }
 function changePose(id,axis,value){
@@ -70,6 +70,30 @@ function drawEyes(s,speaking,thinking,m){
  }
  box.dataset.blink=closure.toFixed(3);box.dataset.gaze=gx.toFixed(3)+','+gy.toFixed(3);
 }
+// Each curl rotates about its inner end, keeping the roots attached above the lip.
+function curlPivot(mesh,side){
+ if(!mesh?.isMesh||!mesh.parent)return null;
+ const anchor=new THREE.Vector3(side*.018,2.105,.713);
+ const pivot=new THREE.Group();pivot.position.copy(anchor);
+ mesh.parent.add(pivot);pivot.add(mesh);mesh.position.sub(anchor);
+ return {pivot,anchor,side};
+}
+function drawMoustache(s,speaking,voice,m){
+ if(!moustache)return;
+ if(!m)moustacheLevel=0;
+ else{
+  moustacheLevel+=(voice-moustacheLevel)*(voice>moustacheLevel?.53:.31);
+  if(!speaking&&moustacheLevel<.005)moustacheLevel=0;
+ }
+ const energ=moustacheLevel;
+ for(const {pivot,anchor,side} of moustache){
+  const syllable=.5+.5*Math.sin(s*12.5+side*.68);
+  pivot.position.y=anchor.y+energ*(.014+.009*syllable);
+  // Mirrored rotation lifts both outside tips, with a small offset in the twitch.
+  pivot.rotation.z=side*energ*(.105+.044*syllable);
+ }
+ box.dataset.moustache=energ.toFixed(3);
+}
 function draw(t){
  if(!wanted||!renderer||!controls)return;
  frameId=requestAnimationFrame(draw);
@@ -82,6 +106,7 @@ function draw(t){
  changePose('arm',zAxis,lift);changePose('wrist',zAxis,lift*(state?1.35:.9));
  controls.jaw.node.scale.copy(controls.jaw.scale);controls.jaw.node.scale.z*=.32+.68*level;
  drawEyes(s,state,face.classList.contains('thinking'),m);
+ drawMoustache(s,state,voice,m);
  try{renderer.render(scene,camera);box.dataset.speaking=String(state);box.dataset.mouth=level.toFixed(3);}
  catch{restore('3D 표시 문제로 기존 캐릭터로 돌아왔어요.');}
 }
@@ -110,6 +135,8 @@ async function enable(){
   const find=name=>model.getObjectByName(name)||model.getObjectByName(THREE.PropertyBinding.sanitizeNodeName(name));
   const pairs=[eyeParts(controls.eyeL.node,find('눈 흰자')),eyeParts(controls.eyeR.node,find('눈 흰자.001'))];
   eyes=pairs.every(Boolean)?{pairs,next:0,blinkAt:-1,gazeAt:0,holdUntil:0,speaking:false,thinking:false,step:0,current:[0,0]}:null;
+  const curls=[find('말린 콧수염'),find('말린 콧수염.001')];
+  moustache=curls.every(x=>x?.isMesh&&x.parent)?curls.map((mesh,i)=>curlPivot(mesh,i===0?-1:1)):null;
   scene=new THREE.Scene();scene.add(model,new THREE.HemisphereLight(0xfff4df,0x645a4e,2.15));
   const key=new THREE.DirectionalLight(0xffe6c2,2.5);key.position.set(-3,5,6);scene.add(key);
   const rim=new THREE.DirectionalLight(0xdce8ff,1.1);rim.position.set(4,3,-4);scene.add(rim);
